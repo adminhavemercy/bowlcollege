@@ -672,6 +672,19 @@ function rbMatchMouse(px, py, isX){
     }catch(e){ return null; }
 }
 // In a match: fill the entire browser window. Outside a match: let the normal menu scaling take over again.
+// Render size for any room (menus, shops, etc.): pixels = displayed size x the chosen scale.
+// Runs only when the room, window size or scale changes (rbMatchFit's key gate), never every frame.
+function rbApplyRender(){
+    try{
+        var c = document.getElementById("canvas");
+        if (!c) return;
+        var r = c.getBoundingClientRect(), dpr = rbDpr();
+        var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+        if (c.width === w && c.height === h) return;
+        window_set_size(w, h);
+        surface_resize(g_pBuiltIn.application_surface, w, h);
+    }catch(e){}
+}
 function rbMatchFit(_inst){
     try{
         var rn = room_get_name(g_pBuiltIn.get_current_room());
@@ -684,7 +697,8 @@ function rbMatchFit(_inst){
         var wasMatch = (window.__rbFitKey || "").indexOf("rm_match|") === 0;
         window.__rbFitKey = key;
         if (rn === "rm_match"){
-            window_set_size(bw * rbDpr(), bh * rbDpr());
+            var dpr = rbDpr();
+            window_set_size(bw * dpr, bh * dpr);
             window_center();
             var c = document.getElementById("canvas");
             if (!wasMatch) window.__rbCss = c.style.cssText;
@@ -693,7 +707,7 @@ function rbMatchFit(_inst){
             for (var pi = 0; pi < ps.length; pi++) c.style.setProperty(ps[pi][0], ps[pi][1], "important");
             g_pBuiltIn.view_wport[0] = rbMatchW();
             g_pBuiltIn.view_hport[0] = rbMatchH();
-            surface_resize(g_pBuiltIn.application_surface, c.width, c.height);
+            surface_resize(g_pBuiltIn.application_surface, Math.round(bw * dpr), Math.round(bh * dpr));
             display_set_gui_size(rbMatchW() / 2, rbMatchH() / 2);
         } else if (wasMatch || refit){
             var c2 = document.getElementById("canvas");
@@ -701,6 +715,7 @@ function rbMatchFit(_inst){
             _inst.gmlcanvaswidth = -1;
             display_set_gui_size(480, 270);
         }
+        if (rn !== "rm_match") rbApplyRender();
     }catch(e){}
 }
 
@@ -764,6 +779,7 @@ function rbTruckStart(_inst,_other){
         var ball = yyInst(_inst,_other,global.gmlmaster_ball);
         var p = yyInst(_inst,_other,ball.gmlholder);
         if (!p) return;
+        rbTruckOpen(p);
         rbTruck.p = p; rbTruck.go = 1; rbTruck.sp0 = p.sprite_index; rbTruck.miss = 0; rbTruck.spr = -1;   // keep his normal run sprite; the bulldozer look is drawn in the draw wrapper
         p.image_speed = 0.7; rbDust.length = 0; rbTruck.sh = undefined;
         p.gmlmy_accel = p.gmlmy_accel * 0.7; p.hspeed *= 0.7; p.vspeed *= 0.7; rbTruck.slow = true;   // truck = 0.7x speed 
@@ -776,33 +792,115 @@ function rbFieldTxt(_inst,_other,txt){
         var fti = yyInst(_inst,_other,ftx); fti.depth = -10000; fti.gmltxt = "TRUCK!";
     }catch(e){ try{ gml_Script_s_fieldtxt(_inst,_other,"TRUCK!"); }catch(e2){} }
 }
+// ===== TRUCK RESOLUTION (ported from the trucking module) =====
+// The hold (rbTruckTick) still starts the truck and drives the look.
+// Win: the first tackler to meet him in the window is knocked down and he keeps 60% speed.
+// Lose: he is wrapped up. Nobody arrives in time: he stumbles and loses half his speed.
+// Only head-on hits count. A side/behind hit or a second free tackler spoils it (normal tackle).
+var rbTruckCfg = { win:0.55, keep:0.6, windowMs:330, headOnY:14, contactPx:15, crowdPx:24 };
+function rbTruckAllowed(p){ return rbN(p.gmlstrength) >= 8 ? 2 : 1; }   // one truck per carry, two for strength 8+
+function rbTruckCanStart(_inst,_other){
+    var ball = yyInst(_inst,_other,global.gmlmaster_ball);
+    var p = ball ? yyInst(_inst,_other,ball.gmlholder) : null;
+    if (!p) return false;
+    if (rbTruck.carrierId !== p.id){ rbTruck.carrierId = p.id; rbTruck.used = 0; }
+    return (rbTruck.used || 0) < rbTruckAllowed(p);
+}
+function rbTruckOpen(p){
+    rbTruck.used = (rbTruck.used || 0) + 1;
+    rbTruck.until = performance.now() + rbTruckCfg.windowMs;
+    rbTruck.resolved = false;
+    var f = rbN(p.gmlfacing);
+    rbTruck.dir = (f === 1 || f === -1) ? f : ((rbN(p.hspeed) >= 0) ? 1 : -1);
+}
+function rbTruckDefenders(p){
+    var out = [];
+    try{
+        var list = GetWithArray(p.gmlnearest_opp) || [];
+        for (var i = 0; i < list.length; i++){
+            var d = list[i];
+            if (d && rbN(d.gmldead) <= 0 && rbN(d.gmloffense) <= 0 && rbN(d.gmlanim) !== 4) out.push(d);
+        }
+    }catch(e){}
+    return out;
+}
 function rbTruckBreak(tp,_inst,_other,dt){
-    rbTruck.brk = Math.max(0, (rbTruck.brk || 0) - dt);
-    var did = tp.gmltackling;
-    if (!(rbN(did) >= 0)){ rbTruck.sh = rbN(tp.hspeed); rbTruck.sv = rbN(tp.vspeed); rbTruck.ss = rbN(tp.speed); return; }   // not engaged: remember his full speed
-    var d = yyInst(_inst,_other,did);
-    if (!d || rbN(d.gmldead) > 0 || rbN(d.gmloffense) > 0) return;
-    var dirx = (rbN(tp.hspeed) >= 0) ? 1 : -1;
-
-    var str = 5;
-    try{ str = rbN(gml_Script_s_get_attribute(_inst,_other,tp.gmlpmap,"strength")); }catch(e){}
-    if (!(str >= 0)) str = 5;
-    var nowT = performance.now();
-    if (rbTruck.rollFor !== did || nowT - (rbTruck.rollT || 0) > 1500){ rbTruck.rollFor = did; rbTruck.rollT = nowT; rbTruck.rollOk = Math.random() < Math.min(1, 0.8 + 0.01 * str); }
-
-    // Roll failed: this is a real tackle, so do not touch his speed and let the game stop him.
-    if (!rbTruck.rollOk) return;
-
-    // Roll succeeded: he breaks the tackle and keeps his full momentum.
-    if (rbTruck.sh !== undefined){ tp.hspeed = rbTruck.sh; tp.vspeed = rbTruck.sv; tp.speed = rbTruck.ss; }
-    if (rbTruck.brk > 0) return;
-    rbTruck.brk = 0;
-    rbFieldTxt(tp,_other,"TRUCK!");
-    try{ gml_Script_s_sound_audience_catch(_inst,_other); }catch(e){}
-    d.vspeed = (rbN(tp.y) < rbN(d.y)) ? 1.5 : -1.5;
-    gml_Script_s_set_anim(d,tp,4);
-    tp.gmltacklecount = 0; tp.gmltackling = -4; d.gmltackling = -4;
-    if (rbTruck.sh !== undefined){ tp.hspeed = rbTruck.sh; tp.vspeed = rbTruck.sv; tp.speed = rbTruck.ss; }
+    if (rbTruck.resolved || rbN(tp.gmldead) > 0) return;
+    var dir = rbTruck.dir || 1;
+    var defs = rbTruckDefenders(tp);
+    var eng = rbN(tp.gmltackling) >= 0 ? yyInst(_inst,_other,tp.gmltackling) : null;
+    var hit = (eng && rbN(eng.gmloffense) <= 0 && rbN(eng.gmldead) <= 0) ? eng : null;
+    if (!hit){
+        var nd = 1e9;
+        defs.forEach(function(d){
+            var dist = Math.hypot(rbN(d.x) - rbN(tp.x), rbN(d.y) - rbN(tp.y));
+            if (dist <= rbTruckCfg.contactPx && dist < nd){ nd = dist; hit = d; }
+        });
+    }
+    if (!hit){
+        if (performance.now() > rbTruck.until){            // whiff: braced for a hit that never came
+            rbTruck.resolved = true;
+            tp.hspeed = rbN(tp.hspeed) * 0.5;
+        }
+        return;
+    }
+    rbTruck.resolved = true;
+    var ahead = (rbN(hit.x) - rbN(tp.x)) * dir;
+    var side = Math.abs(rbN(hit.y) - rbN(tp.y));
+    var crowded = defs.some(function(d){
+        if (d === hit) return false;
+        var held = rbN(d.gmltackling) >= 0 && rbN(d.gmltackling) !== rbN(tp.id);
+        return !held && Math.hypot(rbN(d.x) - rbN(tp.x), rbN(d.y) - rbN(tp.y)) <= rbTruckCfg.crowdPx;
+    });
+    if (ahead < 0 || side > rbTruckCfg.headOnY || crowded) return;   // not a truck: normal tackle
+    if (Math.random() < rbTruckCfg.win){
+        // Win: tackler down, back keeps running.
+        if (eng){ tp.gmltackling = -4; try{ gml_Script_s_set_anim(tp,_other,2); }catch(e){} }
+        tp.gmltacklecount = 0;
+        hit.gmltackling = -4;
+        try{ gml_Script_s_set_anim(hit,tp,4); }catch(e){}
+        hit.hspeed = dir * 1.2;
+        hit.vspeed = (rbN(hit.y) < rbN(tp.y) ? -1 : 1) * 1.3;
+        hit.gmltackle_time = performance.now();
+        rbTruck.lastEng = -4;
+        tp.hspeed = rbN(tp.hspeed) * rbTruckCfg.keep;
+        tp.vspeed = rbN(tp.vspeed) * rbTruckCfg.keep;
+        rbFieldTxt(tp,_other,"TRUCK!");
+        try{ gml_Script_s_sound_audience_catch(_inst,_other); }catch(e){}
+    } else {
+        // Lose: wrapped up, the native tackle check takes him down.
+        tp.gmltackling = hit.id; hit.gmltackling = tp.id;
+        tp.gmltackle_time = hit.gmltackle_time = performance.now();
+        try{ gml_Script_s_set_anim(tp,hit,3); gml_Script_s_set_anim(hit,tp,3); }catch(e){}
+        tp.gmltacklecount = 1e6;
+        tp.gmlstiff_arm = 0;
+        try{ gml_Script_s_sound_tackle(tp,tp); }catch(e){}
+    }
+}
+// Per-frame helpers for the truck meter: the canvas rect is read at most
+// every 250 ms, and styles are written only when their value changes.
+var rbTruckPaint = { show: null, key: "", rect: null, rectT: 0 };
+function rbTruckSetShow(el, on){
+    if (rbTruckPaint.show === on) return;
+    rbTruckPaint.show = on;
+    el.style.display = on ? "block" : "none";
+}
+function rbTruckRect(){
+    var t = performance.now();
+    if (!rbTruckPaint.rect || t - rbTruckPaint.rectT > 250){
+        rbTruckPaint.rect = document.getElementById("canvas").getBoundingClientRect();
+        rbTruckPaint.rectT = t;
+    }
+    return rbTruckPaint.rect;
+}
+function rbTruckPlace(el, r, bpos){
+    var w = r.width * 0.27, h = w * 0.3, top = r.top + r.height * 0.04;
+    var key = w + "|" + h + "|" + r.left + "|" + top + "|" + bpos;
+    if (key === rbTruckPaint.key) return;
+    rbTruckPaint.key = key;
+    el.style.width = w + "px"; el.style.height = h + "px";
+    el.style.left = r.left + "px"; el.style.top = top + "px";
+    el.style.backgroundPosition = bpos;
 }
 function rbTruckTick(_inst,_other){
     try{
@@ -814,6 +912,11 @@ function rbTruckTick(_inst,_other){
             var tp = rbTruck.p;
             var hold = !!tp;
             try{ var bl = yyInst(_inst,_other,global.gmlmaster_ball); hold = !!tp && rbN(bl.gmlholder) === rbN(tp.id) && !(rbN(tp.gmldead) > 0); }catch(e){}
+            if (tp){                                            // native tackle broken while trucking: same text
+                var eg = rbN(tp.gmltackling);
+                if (rbN(rbTruck.lastEng) >= 0 && !(eg >= 0) && !(rbN(tp.gmldead) > 0)) rbFieldTxt(tp,_other,"TRUCK!");
+                rbTruck.lastEng = eg;
+            }
             rbTruck.miss = carrier ? 0 : (rbTruck.miss || 0) + dt;      // a broken tackle for a moment doesn't end it
             if (!tp || !hold || !rbTruck.held || rbTruck.miss > 0.6){   // let go: back to his normal animation
                 if (tp){
@@ -828,28 +931,20 @@ function rbTruckTick(_inst,_other){
                 rbTruck.go = 0; rbTruck.p = null; rbTruck.charge = 0;
             } else { rbTruck.charge = 1; try{ rbTruckBreak(tp,_inst,_other,dt); }catch(e){} }
             if (rbTruck.go > 0){                                   // truck active: keep the meter on screen, completely filled
-                var rf = document.getElementById("canvas").getBoundingClientRect();
-                var wf = rf.width * 0.27, hf = wf * 0.3;
-                el.style.width = wf + "px"; el.style.height = hf + "px";
-                el.style.left = rf.left + "px"; el.style.top = (rf.top + rf.height * 0.04) + "px";
-                el.style.backgroundPosition = "100% 100%";         // frame 15 = full
-                el.style.display = "block";
-            } else el.style.display = "none";
+                rbTruckPlace(el, rbTruckRect(), "100% 100%");         // frame 15 = full
+                rbTruckSetShow(el, true);
+            } else rbTruckSetShow(el, false);
             return;
         }
         if (carrier) rbTruck.miss = 0;
         if (rbTruck.held && !carrier && rbTruck.charge > 0 && (rbTruck.miss = (rbTruck.miss || 0) + dt) < 0.35){ return; }   // tackle broken: keep the meter on screen
-        if (!(rbTruck.held && carrier)){ rbTruck.charge = 0; el.style.display = "none"; return; }
-        if (performance.now() - (rbTruck.t0 || 0) < 150){ el.style.display = "none"; return; }   // still might be a swipe: don't show the meter yet
+        if (!(rbTruck.held && carrier)){ rbTruck.charge = 0; rbTruckSetShow(el, false); return; }
+        if (performance.now() - (rbTruck.t0 || 0) < 150){ rbTruckSetShow(el, false); return; }   // still might be a swipe: don't show the meter yet
         rbTruck.sup = true;
-        rbTruck.charge = Math.min(1, rbTruck.charge + dt / 0.5); if (rbTruck.charge >= 1){ rbTruckStart(_inst,_other); }          // full in half a second
+        rbTruck.charge = Math.min(1, rbTruck.charge + dt / 0.5); if (rbTruck.charge >= 1 && rbTruckCanStart(_inst,_other)){ rbTruckStart(_inst,_other); }          // full in half a second
         var f = Math.min(15, Math.floor(rbTruck.charge * 16));            // frame 0..15
-        var r = document.getElementById("canvas").getBoundingClientRect();
-        var w = r.width * 0.27, h = w * 0.3;
-        el.style.width = w + "px"; el.style.height = h + "px";
-        el.style.left = r.left + "px"; el.style.top = (r.top + r.height * 0.04) + "px";   // top-left, like the real game
-        el.style.backgroundPosition = ((f % 4) * 100 / 3) + "% " + (Math.floor(f / 4) * 100 / 3) + "%";
-        el.style.display = "block";
+        rbTruckPlace(el, rbTruckRect(), ((f % 4) * 100 / 3) + "% " + (Math.floor(f / 4) * 100 / 3) + "%");
+        rbTruckSetShow(el, true);
     }catch(e){}
 }
 
@@ -882,7 +977,8 @@ function rbDpr(){
         if (m){ r = parseFloat(m[1]); try{ localStorage.setItem("rb_res", String(r)); }catch(e){} }
         else { try{ r = parseFloat(localStorage.getItem("rb_res")); }catch(e){} }
     }catch(e){}
-    if (!(r > 0)) r = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
+    // Default for a browser with no saved choice: 2x. Change it in the console (RENDER button).
+    if (!(r > 0)) r = 2;
     return Math.min(Math.max(r, 0.5), 4);
 }
 
@@ -8981,7 +9077,7 @@ _inst.gmldraft_info_done=0;_inst.gmlexpiredcontract_msg_done=false;_inst.gmloffe
 _other);};};};}else {{gml_Script_s_create_new_save(_inst,_other);};};gml_Script_slog(_inst,_other,yyfplus("myteam_id=",__yy_gml_errCheck(string(_inst.gmlmyteam_id))));if(!yyGetBool(ds_exists(_inst.gmlteamlist,2))){{gml_Script_slog(_inst,_other,"no teamlist!!!");gml_Script_s_create_new_save(_inst,_other);};}else {if(yyfless(ds_list_size(_inst.gmlteamlist),32)){{gml_Script_slog(_inst,_other,"teamlist less than 32!!!");gml_Script_s_create_new_save(_inst,_other);};};};gml_Script_s_set_up_temp_variables(_inst,
 _other);gml_Script_slog(_inst,_other,yyfplus("myteam_id = ",__yy_gml_errCheck(string(_inst.gmlmyteam_id))));gml_Script_slog(_inst,_other,yyfplus("myteam.uid = ",__yy_gml_errCheck(string(ds_map_find_value(_inst.gmlmyteam,"uid")))));{gml_Script_s_update_music(_inst,_other);};gml_Script_s_fonts_init(_inst,_other);if(yyGetBool(global.gmlbrowser)){{gml_Script_slog(_inst,_other,">>>>");gml_Script_slog(_inst,_other,yyfplus("This is a browser:",__yy_gml_errCheck(url_get_domain())));gml_Script_slog(_inst,
 _other,">>>>");var gmluniform=instance_create_layer(0,0,"Instances",132);yyInst(_inst,_other,gmluniform).visible=false;gml_Script_s_load_uniform_file2(_inst,_other,_inst.gmlmyteam_id,gmluniform,0,"");if(yyGetBool(_inst.gmldo_welcome_msg)){room_goto(2);}else {room_goto(14);};return;};};global.gmllsh=ds_list_create();gml_Script_s_keyboard_custom_init(_inst,_other);gml_Script_s_multiplayer_init(_inst,_other);gml_Script_slog(_inst,_other,yyfplus(yyfplus("INC_CO_MODE:[",__yy_gml_errCheck(string(0))),"]"));
-{};gml_Script_s_title_goto(_inst,_other);}function gml_Object_obj_master_Alarm_0(_inst,_other){gml_Script_s_iap_init(_inst,_other);}function gml_Object_obj_master_Alarm_1(_inst,_other){}function gml_Object_obj_master_Step_0(_inst,_other){try{rbMenuBg();}catch(_e){}try{rbMatchFit(_inst);}catch(_e){}try{rbTruckTick(_inst,_other);}catch(_e){}try{rbBjTick(_inst,_other);}catch(_e){try{console.error('tick error',_e);}catch(_x){}}if((yyGetBool(global.gmlbrowser))&&(room_get_name(g_pBuiltIn.get_current_room())!=="rm_match")&&(yyGetBool(!yyGetBool(instance_exists(104))))){gml_Script_s_update_poki_scaling(_inst,_other);};gml_Script_s_update_gamepad(_inst,_other);if(yyGetBool(global.gmldebug)){gml_Script_s_debug_window_size(_inst,_other);};}function gml_Object_obj_master_Other_75(_inst,
+{};gml_Script_s_title_goto(_inst,_other);}function gml_Object_obj_master_Alarm_0(_inst,_other){gml_Script_s_iap_init(_inst,_other);}function gml_Object_obj_master_Alarm_1(_inst,_other){}function gml_Object_obj_master_Step_0(_inst,_other){try{rbMenuBg();}catch(_e){}try{rbFpsSync();}catch(_e){}try{rbMatchFit(_inst);}catch(_e){}try{rbTruckTick(_inst,_other);}catch(_e){}try{rbBjTick(_inst,_other);}catch(_e){try{console.error('tick error',_e);}catch(_x){}}if((yyGetBool(global.gmlbrowser))&&(room_get_name(g_pBuiltIn.get_current_room())!=="rm_match")&&(yyGetBool(!yyGetBool(instance_exists(104))))){gml_Script_s_update_poki_scaling(_inst,_other);};gml_Script_s_update_gamepad(_inst,_other);if(yyGetBool(global.gmldebug)){gml_Script_s_debug_window_size(_inst,_other);};}function gml_Object_obj_master_Other_75(_inst,
 _other){gml_Script_slog(_inst,_other,yyfplus("Async_System: ",__yy_gml_errCheck(string(ds_map_find_value(g_pBuiltIn.get_async_load(),"event_type")))));var ___sw1718___=ds_map_find_value(g_pBuiltIn.get_async_load(),"event_type");var ___swc1719___=-1;if(yyCompareVal(___sw1718___,"audio_system_status",g_GMLMathEpsilon,false)==0){___swc1719___=0;}switch(___swc1719___){case 0:{if(!yyGetBool(global.gmlbrowser)){return;};gml_Script_s_update_music(_inst,_other);break;}};gml_Script_s_gamepad_async(_inst,_other);
 }// /// @description Debug RoomName 
 function gml_Object_obj_master_Other_4(_inst,_other){gml_Script_slogf(_inst,_other,"\nROOM: %1",room_get_name(g_pBuiltIn.get_current_room()));gml_Script_slogf(_inst,_other,"gamepad: %1",global.gmlgamepad);}function gml_Object_obj_master_KeyPress_67(_inst,_other){if(!yyGetBool(global.gmldebug)){return;};{var __yy__v2042=GetWithArray(71);for(var __yy__v2043 in __yy__v2042){if(!__yy__v2042.hasOwnProperty(__yy__v2043))continue;var __yy__v2044=__yy__v2042[__yy__v2043];return;
@@ -13207,6 +13303,68 @@ function rbConCC(){
     return { x: o.x + 84, y: o.y + 44, w: w, h: h };
 }
 function rbConSG(){ var c = rbConCC(); return { x: c.x, y: c.y + c.h + 12, w: c.w, h: c.h }; }
+// ---- FPS counter: black text in a corner, toggled from the console ----
+// Stored in localStorage: rb_fps ("1" = on, default off), rb_fps_pos (0 TL, 1 TR, 2 BL, 3 BR).
+var RB_FPS_CORNERS = ["TL", "TR", "BL", "BR"];
+var rbFpsState = { el: null, on: null, pos: null, frames: 0, last: 0, running: false };
+function rbFpsOn(){ try { return localStorage.getItem("rb_fps") === "1"; } catch (e) { return false; } }
+function rbFpsPos(){ try { var v = parseInt(localStorage.getItem("rb_fps_pos"), 10); return (v >= 0 && v < 4) ? v : 0; } catch (e) { return 0; } }
+function rbFpsToggle(){ try { localStorage.setItem("rb_fps", rbFpsOn() ? "0" : "1"); } catch (e) {} }
+function rbFpsPosCycle(){ try { localStorage.setItem("rb_fps_pos", String((rbFpsPos() + 1) % 4)); } catch (e) {} }
+// Called every frame from the master step; does DOM work only when the setting changes.
+function rbFpsSync(){
+    var c = document.getElementById("canvas");
+    if (!c || !c.parentNode) return;
+    if (!rbFpsState.el){
+        var el = document.createElement("div");
+        el.id = "rb-fps";
+        el.style.cssText = "position:fixed;z-index:20;pointer-events:none;display:none;font:bold 14px monospace;color:#000;background:rgba(255,255,255,0.75);padding:2px 6px;border-radius:3px;";
+        c.parentNode.appendChild(el);   // inside the game wrapper so it also shows in fullscreen
+        rbFpsState.el = el;
+    }
+    var on = rbFpsOn(), pos = rbFpsPos();
+    if (rbFpsState.on !== on){
+        rbFpsState.on = on;
+        rbFpsState.el.style.display = on ? "block" : "none";
+        if (on){ rbFpsState.frames = 0; rbFpsState.last = performance.now(); }
+    }
+    if (on) rbFpsCount();
+    if (rbFpsState.pos !== pos){
+        rbFpsState.pos = pos;
+        var st = rbFpsState.el.style, m = "8px";
+        st.left = "auto"; st.right = "auto"; st.top = "auto"; st.bottom = "auto";
+        if (pos === 0){ st.left = m; st.top = m; }
+        else if (pos === 1){ st.right = m; st.top = m; }
+        else if (pos === 2){ st.left = m; st.bottom = m; }
+        else { st.right = m; st.bottom = m; }
+    }
+}
+// Game steps per second, shown as "FPS nn". The master step runs once per game step, so this is the
+// game's real update rate (not the browser's animation frames). Updates twice a second.
+function rbFpsCount(){
+    rbFpsState.frames++;
+    var now = performance.now();
+    if (now - rbFpsState.last >= 500){
+        var steps = Math.round(rbFpsState.frames * 1000 / (now - rbFpsState.last));
+        rbFpsState.frames = 0; rbFpsState.last = now;
+        if (rbFpsState.el) rbFpsState.el.textContent = "FPS " + steps;
+    }
+}
+function rbConFps(){ var r = rbConRes(); return { x: r.x, y: r.y + r.h + 12, w: r.w, h: r.h }; }
+function rbConFpsPos(){ var f = rbConFps(); return { x: f.x, y: f.y + f.h + 12, w: f.w, h: f.h }; }
+// Console buttons under RENDER: SHOW FPS (on/off) and FPS POS (corner).
+// RENDER button (under J. STEGALL): cycles the render scale 1x / 1.5x / 2x / 3x.
+// The choice is saved in rb_res (rbDpr reads it) and applied when the match window refits.
+var RB_RES_OPTIONS = [0.5, 0.75, 1, 1.5, 2, 3];
+function rbConRes(){ var s = rbConSG(); return { x: s.x, y: s.y + s.h + 12, w: s.w, h: s.h }; }
+function rbResLabel(){ return (Math.round(rbDpr() * 100) / 100) + "x"; }
+function rbResCycle(){
+    var cur = rbDpr(), idx = -1;
+    for (var k = 0; k < RB_RES_OPTIONS.length; k++) if (Math.abs(RB_RES_OPTIONS[k] - cur) < 0.01) idx = k;
+    var next = RB_RES_OPTIONS[(idx + 1) % RB_RES_OPTIONS.length];
+    try { localStorage.setItem("rb_res", String(next)); } catch (e) {}
+    window.__rbRefit = true;
+}
 // J. STEGALL: edit these to change the player. skin 2 = light, 1 = medium, 0 = dark; faceX 0-7, faceY 0-2 (light) / 0 (medium) / 0-7 (dark)
 var RB_SG = { fname: "James", lname: "Stegall", pos: 4, age: 21, salary: 1, contract: 15, dev: 3, skin: 2, faceSet: 0, faceX: 1, faceY: 0 };
 var RB_SG_ACCEL = 0.7;         // free-running accel. top speed = ~15.7x this. normal players are about 0.065 - 0.12
@@ -13351,14 +13509,37 @@ function rbConStep(_i,_o){
     var c = rbConCC();
     var overCC = (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
     var sg = rbConSG(), overSG = (mx >= sg.x && mx <= sg.x + sg.w && my >= sg.y && my <= sg.y + sg.h);
-    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = over ? "back" : (overCC ? "cc" : (overSG ? "sg" : "")); }
+    var rs = rbConRes(), overRS = (mx >= rs.x && mx <= rs.x + rs.w && my >= rs.y && my <= rs.y + rs.h);
+    var fp = rbConFps(), overFP = (mx >= fp.x && mx <= fp.x + fp.w && my >= fp.y && my <= fp.y + fp.h);
+    var fq = rbConFpsPos(), overFQ = (mx >= fq.x && mx <= fq.x + fq.w && my >= fq.y && my <= fq.y + fq.h);
+    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = over ? "back" : (overCC ? "cc" : (overSG ? "sg" : (overRS ? "res" : (overFP ? "fps" : (overFQ ? "fpspos" : ""))))); }
     if (yyGetBool(mouse_check_button_released(1))) {
         var dn = rbCon.downId; rbCon.downId = "";
         if (over && dn === "back") { rbBjSound(_i,_o); rbConClose(); return; }
         if (overCC && dn === "cc") { rbBjSound(_i,_o); rbConAddCCs(_i,_o); return; }
         if (overSG && dn === "sg") { rbBjSound(_i,_o); rbConStegallGet(_i,_o); return; }
+        if (overRS && dn === "res") { rbBjSound(_i,_o); rbResCycle(); return; }
+        if (overFP && dn === "fps") { rbBjSound(_i,_o); rbFpsToggle(); rbFpsSync(); return; }
+        if (overFQ && dn === "fpspos") { rbBjSound(_i,_o); rbFpsPosCycle(); rbFpsSync(); return; }
     }
     if (yyGetBool(keyboard_check_pressed(27))) { rbBjSound(_i,_o); rbConClose(); }
+}
+function rbConBtnDraw(_i, rect, id, label, leftLabel){
+    var mx = device_mouse_x_to_gui(0), my = device_mouse_y_to_gui(0);
+    var ov = (mx >= rect.x && mx <= rect.x + rect.w && my >= rect.y && my <= rect.y + rect.h);
+    var pr = ov && yyGetBool(mouse_check_button(1)) && rbCon.downId === id;
+    var tx = rect.x + Math.floor(rect.w / 2) + 1, ty = rect.y + Math.floor(rect.h / 2) - 1;
+    draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
+    if (!pr) {
+        draw_sprite(_i, 126, 0, rect.x, rect.y);
+        draw_sprite_ext(_i, 126, 2, rect.x, rect.y, 1, 1, 0, global.gmlc_background, 1);
+    } else {
+        draw_sprite(_i, 126, 1, rect.x, rect.y);
+        draw_sprite_ext(_i, 126, 2, rect.x - 2, rect.y + 2, 1, 1, 0, global.gmlc_background, 1);
+        tx -= 2; ty += 2;
+    }
+    rbBjT(tx, ty, label, 1, 16777215, 1);
+    rbBjT(rect.x - 3, rect.y + Math.floor(rect.h / 2), leftLabel, 2, 16777215, 1);
 }
 function rbConDraw(_i,_o){
     if (!rbCon) return;
@@ -13425,6 +13606,23 @@ function rbConDraw(_i,_o){
         }
         rbBjT(sgx, sgy, "GET", 1, 16777215, 1);
         rbBjT(sg.x - 3, sg.y + Math.floor(sg.h / 2), "J. STEGALL", 2, 16777215, 1);
+        // RENDER control (see rbResCycle): shows the current scale
+        var rs = rbConRes(), overRSd = (mx >= rs.x && mx <= rs.x + rs.w && my >= rs.y && my <= rs.y + rs.h);
+        var prRS = overRSd && yyGetBool(mouse_check_button(1)) && rbCon.downId === "res";
+        var rsx = rs.x + Math.floor(rs.w / 2) + 1, rsy = rs.y + Math.floor(rs.h / 2) - 1;
+        draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
+        if (!prRS) {
+            draw_sprite(_i, 126, 0, rs.x, rs.y);
+            draw_sprite_ext(_i, 126, 2, rs.x, rs.y, 1, 1, 0, global.gmlc_background, 1);
+        } else {
+            draw_sprite(_i, 126, 1, rs.x, rs.y);
+            draw_sprite_ext(_i, 126, 2, rs.x - 2, rs.y + 2, 1, 1, 0, global.gmlc_background, 1);
+            rsx -= 2; rsy += 2;
+        }
+        rbBjT(rsx, rsy, rbResLabel(), 1, 16777215, 1);
+        rbBjT(rs.x - 3, rs.y + Math.floor(rs.h / 2), "RENDER", 2, 16777215, 1);
+        rbConBtnDraw(_i, rbConFps(), "fps", rbFpsOn() ? "ON" : "OFF", "SHOW FPS");
+        rbConBtnDraw(_i, rbConFpsPos(), "fpspos", RB_FPS_CORNERS[rbFpsPos()], "FPS POS");
         draw_set_halign(0); draw_set_color(16777215); draw_set_alpha(1);
     } catch (_e) {
         try { console.error("console draw error", _e); } catch (_x) {}
