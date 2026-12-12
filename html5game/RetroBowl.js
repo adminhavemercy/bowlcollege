@@ -581,15 +581,15 @@ function rbSimWrBoost(_i,_o){
     } catch (_e) {}
 }
 // ===== Star offensive linemen buff (live games + season sim; only YOUR team) =====
-var RB_OL_BUFF = 1;   // 0 = off, 1 = big buff, 2 = absurd. Scales with rating: 3-star ~0, 4-star ~0.6, 5-star = 1.0, above that more.
+var RB_OL_BUFF = 1.5;   // 0 = off, 1 = big buff, 2 = absurd. Scales with rating: 3-star ~0, 4-star ~0.6, 5-star = 1.0, above that more.
 function rbOlB(r){ return Math.max(0, Math.min(1.2, ((Number(r) || 0) - 5) / 5)) * RB_OL_BUFF; }
 // live game: stronger blocks that hold longer (called for each of your OL on every play)
 function rbOlBuff(_i,_o){
     try {
-        if (!(RB_OL_BUFF > 0) || !yyGetBool(_i.gmloffense) || !yyGetBool(_i.gmlpmap)) { return; }
+        if (!(RB_OL_BUFF > 0) || !yyGetBool(_i.gmloffense)) { return; }
         var c = yyInst(_i,_o,104);
         if (Number(c.gmlpossession) !== Number(c.gmlhuman_team)) { return; }
-        var b = rbOlB(gml_Script_s_get_player_rating(_i,_o,_i.gmlpmap));
+        var b = Math.max(0.3, yyGetBool(_i.gmlpmap) ? rbOlB(gml_Script_s_get_player_rating(_i,_o,_i.gmlpmap)) : 0);
         if (b <= 0) { return; }
         _i.gmlstrength = Number(_i.gmlstrength) + 4 * b;
         _i.gmlmy_tackle_limit = Number(_i.gmlmy_tackle_limit) * (1 + 0.8 * b);
@@ -2210,7 +2210,7 @@ function rbBreakdown(_inst, _other) {
         var st = Number(b.gmlstate);
         var key = c.gmlx_scrim + "|" + c.gmldown + "|" + c.gmlpossession;
         if (window.rbSnapKey !== key) { window.rbSnapKey = key; window.rbSnapT = performance.now(); }
-        return (st === 1 || st === 2) && (performance.now() - window.rbSnapT > 2500);
+        return (st === 1 || st === 2) && (performance.now() - window.rbSnapT > 4500);
     } catch (e) { return false; }
 }
 function rbCoverPick(_inst, _other) {
@@ -2234,7 +2234,7 @@ function rbCoverPick(_inst, _other) {
             if (nm && nm.id === _inst.id && mine < bd) { bd = mine; best = R; }
             if (nd > od) { od = nd; open = R; }
         }
-        return best || open;
+        return best;
     } catch (e) { return null; }
 }
 function rbSubField() {
@@ -5064,7 +5064,7 @@ gml_Script_btn_click_OptionsMatchLength));(_inst.gmlbtn_click_OptionsMatchLength
 __yy__v404.gmlop_matchlength=(-1);};gml_Script_s_update_options(__yy__v404,_inst);}}};}}function gml_Script_btn_click_OptionsMatchLength_Exh(_inst,_other){{{var __yy__v405=GetWithArray(97);for(var __yy__v406 in __yy__v405){if(!__yy__v405.hasOwnProperty(__yy__v406))continue;var __yy__v407=__yy__v405[__yy__v406];{ds_map_set(__yy__v407.gmlmap_options,"exh_op_matchlength",yyfplus(__yy_gml_errCheck(real(ds_map_find_value(__yy__v407.gmlmap_options,"exh_op_matchlength"))),1));if(yyfgreater(ds_map_find_value(__yy__v407.gmlmap_options,
 "exh_op_matchlength"),1)){ds_map_set(__yy__v407.gmlmap_options,"exh_op_matchlength",(-1));};gml_Script_s_update_options_exh(__yy__v407,_inst);}}};}}function gml_GlobalScript_btn_click_OptionsTeamEditor(_inst,_other){(_inst.gmlbtn_click_OptionsTeamEditor=__yy_method(_inst,gml_Script_btn_click_OptionsTeamEditor));}function gml_Script_btn_click_OptionsTeamEditor(_inst,_other){{if(yyfequal(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"fullversion"),1)){{gml_Script_s_save_options(_inst,_other);
 room_goto(29);};}else {{gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_NeedUnlimited"),gml_Script_s_str(_inst,_other,"ui_No"),gml_Script_s_str(_inst,_other,"ui_Yes"),kgml_Script_s_msg_clear,kgml_Script_s_open_store,global.gmlc_background,1);};};}}function gml_GlobalScript_btn_click_OptionsDifficulty(_inst,_other){(_inst.gmlbtn_click_OptionsDifficulty=__yy_method(_inst,gml_Script_btn_click_OptionsDifficulty));}function gml_Script_btn_click_OptionsDifficulty(_inst,_other){
-{yyInst(_inst,_other,97).gmlop_difficulty=yyfplus(yyInst(_inst,_other,97).gmlop_difficulty,1);if(yyfgreater(yyInst(_inst,_other,97).gmlop_difficulty,4)){yyInst(_inst,_other,97).gmlop_difficulty=0;};yyInst(_inst,_other,97).gmlop_impossible=0;gml_Script_s_update_options(_inst,_other);}}function gml_GlobalScript_btn_click_OptionsSalaryCap(_inst,_other){(_inst.gmlbtn_click_OptionsSalaryCap=__yy_method(_inst,gml_Script_btn_click_OptionsSalaryCap));(_inst.gmlsalary_cap_toggle_roster_size=__yy_method(_inst,gml_Script_salary_cap_toggle_roster_size));
+{var rbM=yyInst(_inst,_other,97);if(rbM.gmlop_difficulty==4&&!yyGetBool(rbM.gmlop_impossible)){rbM.gmlop_impossible=1;}else{rbM.gmlop_difficulty=yyfplus(rbM.gmlop_difficulty,1);if(yyfgreater(rbM.gmlop_difficulty,4)){rbM.gmlop_difficulty=0;};rbM.gmlop_impossible=0;}gml_Script_s_update_options(_inst,_other);}}function gml_GlobalScript_btn_click_OptionsSalaryCap(_inst,_other){(_inst.gmlbtn_click_OptionsSalaryCap=__yy_method(_inst,gml_Script_btn_click_OptionsSalaryCap));(_inst.gmlsalary_cap_toggle_roster_size=__yy_method(_inst,gml_Script_salary_cap_toggle_roster_size));
 }function gml_Script_btn_click_OptionsSalaryCap(_inst,_other){{if(yyfequal(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"fullversion"),1)){{if(yyGetBool(gml_Script_s_is_co_mode(_inst,_other))){{gml_Script_recruitment_credits_toggle_roster_size(_inst,_other);};}else {{gml_Script_salary_cap_toggle_roster_size(_inst,_other);};};gml_Script_s_update_options(_inst,_other);};}else {{gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_NeedUnlimited"),gml_Script_s_str(_inst,
 _other,"ui_No"),gml_Script_s_str(_inst,_other,"ui_Yes"),kgml_Script_s_msg_clear,kgml_Script_s_open_store,global.gmlc_background,1);};};}}function gml_Script_salary_cap_toggle_roster_size(_inst,_other){{var gmlcap=yyInst(_inst,_other,97).gmlsalary_cap;if(yyfless(gmlcap,200)){yyInst(_inst,_other,97).gmlsalary_cap=200;}else if(yyfless(gmlcap,275)){yyInst(_inst,_other,97).gmlsalary_cap=275;}else if(yyfless(gmlcap,350)){yyInst(_inst,_other,97).gmlsalary_cap=350;}else if(yyfless(gmlcap,450)){yyInst(_inst,_other,97).gmlsalary_cap=450;}else {if(yyfgreater(ds_list_size(yyInst(_inst,_other,97).gmlroster),10)){gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_SalaryCheckRoster"),gml_Script_s_str(_inst,_other,"ui_Continue"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);}else {yyInst(_inst,_other,97).gmlsalary_cap=150;};};}}function gml_GlobalScript_chk_click_gamepad(_inst,_other){(_inst.gmlchk_click_gamepad=__yy_method(_inst,gml_Script_chk_click_gamepad));}function gml_Script_chk_click_gamepad(_inst,
 _other){{gml_Script_slog(_inst,_other,"chk_click_gamepad");return;}}function gml_GlobalScript_s_apple_arcade_helpers(_inst,_other){(_inst.gmls_aa_debug_give_cc=__yy_method(_inst,gml_Script_s_aa_debug_give_cc));}function gml_Script_s_aa_debug_give_cc(_inst,_other){{yyInst(_inst,_other,97).gmlcoach_credit=yyfplus(yyInst(_inst,_other,97).gmlcoach_credit,10);}}function gml_GlobalScript_btn_click_PlayerProfile(_inst,_other){(_inst.gmlbtn_click_PlayerProfile=__yy_method(_inst,gml_Script_btn_click_PlayerProfile));
@@ -6565,10 +6565,10 @@ __yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,global.gmlgp).gm
 0.1));break;}};if((yyGetBool((yyGetBool((yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)))||(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,2)))))&&(yyGetBool(gamepad_button_check_released(yyInst(_inst,_other,global.gmlgp).gmlslot,32771)))))||(yyGetBool(gamepad_button_check_released(yyInst(_inst,_other,global.gmlgp).gmlslot,32777)))){{{var __yy__v991=GetWithArray(_inst.gmlholder);for(var __yy__v992 in __yy__v991){if(!__yy__v991.hasOwnProperty(__yy__v992))continue;var __yy__v993=__yy__v991[__yy__v992];
 if(yyGetBool(path_exists(__yy__v993.gmlmy_route))){path_delete(__yy__v993.gmlmy_route);};}};gml_Script_s_qb_run(_inst,_other,true);};}else {if((yyGetBool(gamepad_button_check_released(yyInst(_inst,_other,global.gmlgp).gmlslot,global.gmlgp_back)))&&(yyGetBool(!yyGetBool(gml_Script_s_is_paused_or_just_unpaused(_inst,_other))))){{_inst.gmlbullet_throw_hold=false;_inst.gmlbullet_throw=!yyGetBool(_inst.gmlbullet_throw);};};};if(yyGetBool(yyInst(_inst,_other,global.gmlgp).gmltriggerl)){{_inst.gmlbullet_throw_hold=true;
 _inst.gmlbullet_throw=true;};}else {if(yyGetBool(_inst.gmlbullet_throw_hold)){{_inst.gmlbullet_throw_hold=false;_inst.gmlbullet_throw=false;};};};if((yyGetBool(_inst.gmlbullet_throw))&&(yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)))){{_inst.gmlvelocity=yyftime(yyftime(__yy_gml_errCheck(_inst.gmldragdist),__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlholder).gmlmy_throw_power)),1.2);_inst.gmlzvel=yyftime(yyftime(__yy_gml_errCheck(_inst.gmlvelocity),0.35),0.5);};}else {{_inst.gmlvelocity=yyftime(__yy_gml_errCheck(_inst.gmldragdist),
-__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlholder).gmlmy_throw_power));_inst.gmlzvel=yyftime(__yy_gml_errCheck(_inst.gmlvelocity),0.35);};};if(yyGetBool(gamepad_button_check_released(yyInst(_inst,_other,global.gmlgp).gmlslot,global.gmlgp_select))){gml_Script_s_throw_ball(_inst,_other);};break;}case 1:{_inst.gmldragdist=min(point_distance(_inst.gmlxtouch,_inst.gmlytouch,gmlmx,gmlmy),100);var gmlfinger_down=false;if((yyGetBool(global.gmlmobile_device))||(yyGetBool(global.gmlconsole_build))){{if((yyGetBool(device_mouse_check_button(0,
-1)))&&(yyGetBool(gml_Script_s_is_touch_allowed(_inst,_other)))){{gmlfinger_down=true;if(false){_inst.gmlbullet_throw=!yyGetBool(_inst.gmlbullet_throw);};};};};}else {if((yyGetBool(mouse_check_button(1)))&&(yyGetBool(gml_Script_s_is_touch_allowed(_inst,_other)))){{gmlfinger_down=true;if((yyGetBool(mouse_check_button_released(2)))||(yyGetBool(keyboard_check_pressed(32)))||(false)){_inst.gmlbullet_throw=!yyGetBool(_inst.gmlbullet_throw);};};};};if(yyGetBool(gmlfinger_down)){{_inst.gmldirec=yyfplus(__yy_gml_errCheck(__yy_gml_errCheck(-__yy_gml_errCheck(point_direction(_inst.gmlxtouch,
+__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlholder).gmlmy_throw_power));_inst.gmlzvel=yyftime(__yy_gml_errCheck(_inst.gmlvelocity),0.35);if(_inst.rbLob&&!yyGetBool(_inst.gmlbullet_throw)){_inst.gmlvelocity=Number(_inst.gmlvelocity)*1.2;_inst.gmlzvel=_inst.gmlvelocity*0.52;}};};if(yyGetBool(gamepad_button_check_released(yyInst(_inst,_other,global.gmlgp).gmlslot,global.gmlgp_select))){gml_Script_s_throw_ball(_inst,_other);};break;}case 1:{_inst.gmldragdist=min(point_distance(_inst.gmlxtouch,_inst.gmlytouch,gmlmx,gmlmy),100);var gmlfinger_down=false;if((yyGetBool(global.gmlmobile_device))||(yyGetBool(global.gmlconsole_build))){{if((yyGetBool(device_mouse_check_button(0,
+1)))&&(yyGetBool(gml_Script_s_is_touch_allowed(_inst,_other)))){{gmlfinger_down=true;if(false){_inst.gmlbullet_throw=!yyGetBool(_inst.gmlbullet_throw);};};};};}else {if((yyGetBool(mouse_check_button(1)))&&(yyGetBool(gml_Script_s_is_touch_allowed(_inst,_other)))){{gmlfinger_down=true;if((yyGetBool(mouse_check_button_released(2)))||(yyGetBool(keyboard_check_pressed(32)))||(false)){if(_inst.rbLob){_inst.rbLob=false;_inst.gmlbullet_throw=false;}else if(yyGetBool(_inst.gmlbullet_throw)){_inst.rbLob=true;_inst.gmlbullet_throw=false;}else{_inst.gmlbullet_throw=true;}};};};};if(yyGetBool(gmlfinger_down)){{_inst.gmldirec=yyfplus(__yy_gml_errCheck(__yy_gml_errCheck(-__yy_gml_errCheck(point_direction(_inst.gmlxtouch,
 _inst.gmlytouch,gmlmx,gmlmy)))),180);if(yyGetBool(_inst.gmlbullet_throw)){{_inst.gmlvelocity=yyftime(yyftime(__yy_gml_errCheck(_inst.gmldragdist),__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlholder).gmlmy_throw_power)),1.2);_inst.gmlzvel=yyftime(yyftime(__yy_gml_errCheck(_inst.gmlvelocity),0.35),0.5);};}else {{_inst.gmlvelocity=yyftime(__yy_gml_errCheck(_inst.gmldragdist),__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlholder).gmlmy_throw_power));_inst.gmlzvel=yyftime(__yy_gml_errCheck(_inst.gmlvelocity),
-0.35);};};};}else {if((yyGetBool(yyfless(_inst.gmldragdist,20)))||(yyGetBool(gml_Script_s_opposite_aim(_inst,_other,_inst.gmldirec)))){{{var __yy__v994=GetWithArray(_inst.gmlholder);for(var __yy__v995 in __yy__v994){if(!__yy__v994.hasOwnProperty(__yy__v995))continue;var __yy__v996=__yy__v994[__yy__v995];if(yyGetBool(path_exists(__yy__v996.gmlmy_route))){path_delete(__yy__v996.gmlmy_route);};}};gml_Script_s_qb_run(_inst,_other,false);};}else {gml_Script_s_throw_ball(_inst,_other);};};break;}};break;}case 4:{
+0.35);if(_inst.rbLob&&!yyGetBool(_inst.gmlbullet_throw)){_inst.gmlvelocity=Number(_inst.gmlvelocity)*1.2;_inst.gmlzvel=_inst.gmlvelocity*0.52;}};};};}else {if((yyGetBool(yyfless(_inst.gmldragdist,20)))||(yyGetBool(gml_Script_s_opposite_aim(_inst,_other,_inst.gmldirec)))){{{var __yy__v994=GetWithArray(_inst.gmlholder);for(var __yy__v995 in __yy__v994){if(!__yy__v994.hasOwnProperty(__yy__v995))continue;var __yy__v996=__yy__v994[__yy__v995];if(yyGetBool(path_exists(__yy__v996.gmlmy_route))){path_delete(__yy__v996.gmlmy_route);};}};gml_Script_s_qb_run(_inst,_other,false);};}else {gml_Script_s_throw_ball(_inst,_other);};};break;}};break;}case 4:{
 yyInst(_inst,_other,gmlcont).gmltap_msg="";gml_Script_s_update_ball_movement(_inst,_other,false);break;}case 5:{if((yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)))&&(yyGetBool(!yyGetBool(instance_exists(122))))&&(yyGetBool(yyfgreater(yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,gmlcont).gmlminutes),__yy_gml_errCheck(yyInst(_inst,_other,gmlcont).gmlseconds)),0)))&&(yyGetBool(yyfless(yyInst(_inst,_other,104).gmldown,5)))){{if((yyGetBool(_inst.gmlholder))&&(yyGetBool(yyInst(_inst,_other,
 _inst.gmlholder).gmloffense))&&(yyGetBool(gml_Script_s_count_timeouts(_inst,_other)))&&(yyGetBool(!yyGetBool(yyInst(_inst,_other,gmlcont).gmltimeout_called)))){{var gmlbx=32;var gmlby=48;if(yyfequal(yyInst(_inst,_other,gmlcont).gmldrivedir,(-1))){gmlbx=yyfminus(yyfminus(__yy_gml_errCheck(display_get_gui_width()),32),__yy_gml_errCheck(sprite_get_width(89)));};var gmlbtn_to=instance_create_layer(gmlbx,gmlby,"Text",122);yyInst(_inst,_other,gmlbtn_to).gmlgp_mapped_button=global.gmlgp_timeout;};};};};}case 6:{
 if(yyGetBool(_inst.gmlholder)){gml_Script_s_update_ball_offset(_inst,_other);}else {gml_Script_s_update_ball_movement(_inst,_other,false);};break;}case 7:{if(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,2)){{if(yyfequal(yyInst(_inst,_other,104).gmlpractice_success,0)){{yyInst(_inst,_other,gmlcont).gmltap_msg=gml_Script_s_str(_inst,_other,"training_Running2");if((yyGetBool(yyfequal(g_pBuiltIn.get_os_type(),0)))||(yyGetBool(yyfequal(g_pBuiltIn.get_os_type(),1)))){yyInst(_inst,_other,gmlcont).gmltap_msg=gml_Script_s_str(_inst,
@@ -6650,7 +6650,7 @@ _other);gml_Script_s_sound_audience_dis(_inst,_other);};}else {if(!yyGetBool(gml
 gml_Script_s_create_match_message(_inst,_other,21);};}else {{yyInst(_inst,_other,gmlball).gmlstate=9;if((yyGetBool(!yyGetBool(yyInst(_inst,_other,gmlcont).gmlrunning_play)))&&(yyGetBool(yyfless(yyInst(_inst,_other,gmlcont).gmldown,5)))&&(yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)))){{var gmlqb=gml_Script_s_get_quarterback(_inst,_other);if((yyGetBool(gmlqb))&&(yyGetBool(yyInst(_inst,_other,gmlqb).gmlpmap))){ds_map_set_post(yyInst(_inst,_other,gmlqb).gmlpmap,"stat_int",yyfplus(__yy_gml_errCheck(ds_map_find_value(yyInst(_inst,
 _other,gmlqb).gmlpmap,"stat_int")),1));};};};gml_Script_s_create_match_message(_inst,_other,9);};};};};gml_Script_s_sound_audience_dis(_inst,_other);};};};};break;}};}}function gml_GlobalScript_s_check_tipped(_inst,_other){(_inst.gmls_check_tipped=__yy_method(_inst,gml_Script_s_check_tipped));}function gml_Script_s_check_tipped(_inst,_other){{if(yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)){return false;};if(yyGetBool(gml_Script_s_is_kickoff(_inst,_other,true))){return false;};var ___sw822___=_inst.gmlanim;
 var ___swc823___=-1;if(yyCompareVal(___sw822___,10,g_GMLMathEpsilon,false)==0){___swc823___=0;}else if(yyCompareVal(___sw822___,5,g_GMLMathEpsilon,false)==0){___swc823___=1;}switch(___swc823___){case 0:{break;}case 1:{return false;break;}default :{var gmllow_catch=lerp(0.5,0.4,yyftime(__yy_gml_errCheck(_inst.gmlskill),0.1));if(yyfgreaterequal(yyInst(_inst,_other,97).gmlop_difficulty,3)){gmllow_catch=lerp(0.55,0.45,yyftime(__yy_gml_errCheck(_inst.gmlskill),0.1));};{var __yy__v1024=GetWithArray(117);for(var __yy__v1025 in __yy__v1024){
-if(!__yy__v1024.hasOwnProperty(__yy__v1025))continue;var __yy__v1026=__yy__v1024[__yy__v1025];if(yyfnotequal(__yy__v1026.gmltype,0)){gmllow_catch=yyfplus(gmllow_catch,0.05);};}};var gmlch=30;if(yyGetBool(yyInst(_inst,_other,global.gmlmaster_ball).gmlbullet_throw)){gmlch=yyfplus(gmlch,5);};if(yyfless(yyInst(_inst,_other,global.gmlmaster_ball).gmlheight,yyftime(__yy_gml_errCheck(gmlch),__yy_gml_errCheck(gmllow_catch)))){{gml_Script_slog(_inst,_other,">>> Tipped: low");gml_Script_s_sound_bounce(_inst,
+if(!__yy__v1024.hasOwnProperty(__yy__v1025))continue;var __yy__v1026=__yy__v1024[__yy__v1025];if(yyfnotequal(__yy__v1026.gmltype,0)){gmllow_catch=yyfplus(gmllow_catch,0.05);};}};var gmlch=30;if(yyGetBool(yyInst(_inst,_other,global.gmlmaster_ball).gmlbullet_throw)){gmlch=yyfminus(gmlch,15);};if(yyfless(yyInst(_inst,_other,global.gmlmaster_ball).gmlheight,yyftime(__yy_gml_errCheck(gmlch),__yy_gml_errCheck(gmllow_catch)))){{gml_Script_slog(_inst,_other,">>> Tipped: low");gml_Script_s_sound_bounce(_inst,
 _other);gml_Script_s_drop_ball(_inst,_other,false);return true;};};break;}};if((yyGetBool(_inst.gmloffense))&&(yyGetBool(_inst.gmlintheclear))){return false;};if(!yyGetBool(_inst.gmlnearest_opp)){return false;};var gmloppballdist=yyInst(_inst,_other,_inst.gmlnearest_opp).gmlballdist;if(yyGetBool(_inst.gmloffense)){{if(!yyGetBool(_inst.gmlpmap)){gmloppballdist=yyfminus(gmloppballdist,2);};if(yyfgreater(yyInst(_inst,_other,global.gmlmaster_ball).gmldropped_time,0)){gmloppballdist=yyfplus(gmloppballdist,
 5);};};}else {{gmloppballdist=yyfminus(gmloppballdist,5);};};if((yyGetBool(yyfless(gmloppballdist,_inst.gmlballdist)))||(yyGetBool(yyInst(_inst,_other,104).gmlkicking))){{gml_Script_slog(_inst,_other,">>> Tipped: pressure");gml_Script_s_sound_bounce(_inst,_other);gml_Script_s_drop_ball(_inst,_other,false);return true;};};return false;}}function gml_GlobalScript_s_drop_ball(_inst,_other){(_inst.gmls_drop_ball=__yy_method(_inst,gml_Script_s_drop_ball));}function gml_Script_s_drop_ball(_inst,_other,argument0){
 {gml_Script_slog(_inst,_other,"s_drop_ball: Dropped!");{var __yy__v1027=GetWithArray(global.gmlmaster_ball);for(var __yy__v1028 in __yy__v1027){if(!__yy__v1027.hasOwnProperty(__yy__v1028))continue;var __yy__v1029=__yy__v1027[__yy__v1028];{__yy__v1029.gmldirec=yyfplus(__yy_gml_errCheck(_inst.gmljdir),__yy_gml_errCheck(irandom_range((-20),20)));__yy__v1029.gmlvelocity=yyfplus(1,__yy_gml_errCheck(random_range(0.1,1)));__yy__v1029.gmlzvel=clamp(random(yyftime(__yy_gml_errCheck(__yy__v1029.gmlheight),0.1)),
@@ -6750,13 +6750,13 @@ _inst.gmlcollsize=10;var gmlstr=yyfplus(4.75,__yy_gml_errCheck(yyftime(__yy_gml_
 __yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed")))));_inst.gmlmy_tackle_limit=yyftime(__yy_gml_errCheck(yyfplus(__yy_gml_errCheck(gmltacklimit),__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"skill")))),5.5);};}else {{_inst.gmlstrength=yyfplus(__yy_gml_errCheck(gmlstr),__yy_gml_errCheck(yyftime(0.1,__yy_gml_errCheck(yyInst(_inst,_other,104).gmlteam_offense[__yy_gml_array_check_index(yyInst(_inst,_other,104).gmlhuman_team,
 yyInst(_inst,_other,104).gmlteam_offense)]))));_inst.gmlmy_accel=yyfplus(0.035,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(yyInst(_inst,_other,104).gmlteam_offense[__yy_gml_array_check_index(yyInst(_inst,_other,104).gmlhuman_team,yyInst(_inst,_other,104).gmlteam_offense)]))));_inst.gmlmy_tackle_limit=yyftime(__yy_gml_errCheck(gmltacklimit),__yy_gml_errCheck(irandom_range(3,4)));};};rbOlBuff(_inst,_other);gml_Script_s_set_anim(_inst,_other,1);break;}case 7:{if(yyGetBool(_inst.gmlpmap)){{_inst.gmlmy_tackle_limit=yyftime(__yy_gml_errCheck(yyfplus(yyfplus(20,
 __yy_gml_errCheck(yyInst(_inst,_other,104).gmldifficulty)),__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"skill")))),4);_inst.gmlmy_accel=yyfplus(0.095,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed")))));};}else {_inst.gmlmy_tackle_limit=yyftime(__yy_gml_errCheck(yyfplus(20,__yy_gml_errCheck(yyInst(_inst,_other,104).gmldifficulty))),__yy_gml_errCheck(irandom_range(2,3)));};}case 8:{_inst.gmlcollsize=5;if(yyfnotequal(_inst.gmlpmap,
-(-4))){{_inst.gmlstrength=yyfplus(2,__yy_gml_errCheck(yyftime(0.1,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength")))));if(yyfequal(_inst.gmlposition,2)){_inst.gmlmy_accel=yyfplus(0.10500000000000001,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed")))));};_inst.gmlskill=gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"skill");_inst.gmlstiff_arm=irandom(1);if((yyGetBool(yyfequal(_inst.gmlstiff_arm,
+(-4))){{_inst.gmlstrength=yyfplus(3,__yy_gml_errCheck(yyftime(0.12,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength")))));if(yyfequal(_inst.gmlposition,2)){_inst.gmlmy_accel=yyfplus(0.12,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed")))));};_inst.gmlskill=gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"skill");_inst.gmlstiff_arm=irandom(1);if((yyGetBool(yyfequal(_inst.gmlstiff_arm,
 0)))&&(yyGetBool(yyfgreaterequal(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength"),6)))){_inst.gmlstiff_arm=1;};if(yyfless(irandom(10),gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength"))){(g_yyPrePostObject__=_inst.gmlstiff_arm,_inst.gmlstiff_arm=(g_yyPrePostObject__ instanceof Long?_inst.gmlstiff_arm.add(1):++_inst.gmlstiff_arm),g_yyPrePostObject__);};_inst.gmljumps=irandom(1);if(yyfless(irandom(10),gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed"))){(g_yyPrePostObject__=_inst.gmljumps,
 _inst.gmljumps=(g_yyPrePostObject__ instanceof Long?_inst.gmljumps.add(1):++_inst.gmljumps),g_yyPrePostObject__);};if((yyGetBool(yyfequal(_inst.gmljumps,0)))&&(yyGetBool(yyfgreaterequal(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed"),10)))){(g_yyPrePostObject__=_inst.gmljumps,_inst.gmljumps=(g_yyPrePostObject__ instanceof Long?_inst.gmljumps.add(1):++_inst.gmljumps),g_yyPrePostObject__);};if((yyGetBool(yyfequal(_inst.gmlposition,2)))&&(yyGetBool(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,
 0)))){{_inst.gmlstiff_arm=yyfminus(_inst.gmlstiff_arm,irandom(1));_inst.gmljumps=yyfminus(_inst.gmljumps,irandom(1));};}else {if(yyfless(yyfminus(__yy_gml_errCheck(ds_map_find_value(_inst.gmlpmap,"age")),__yy_gml_errCheck(gml_Script_s_rookie_age_internal(_inst,_other))),irandom(10))){{var ___sw866___=irandom(1);var ___swc867___=-1;if(yyCompareVal(___sw866___,0,g_GMLMathEpsilon,false)==0){___swc867___=0;}else if(yyCompareVal(___sw866___,1,g_GMLMathEpsilon,false)==0){___swc867___=1;}switch(___swc867___){
 case 0:{(g_yyPrePostObject__=_inst.gmlstiff_arm,_inst.gmlstiff_arm=(g_yyPrePostObject__ instanceof Long?_inst.gmlstiff_arm.subtract(1):--_inst.gmlstiff_arm),g_yyPrePostObject__);break;}case 1:{(g_yyPrePostObject__=_inst.gmljumps,_inst.gmljumps=(g_yyPrePostObject__ instanceof Long?_inst.gmljumps.subtract(1):--_inst.gmljumps),g_yyPrePostObject__);break;}};};};};};}else {{_inst.gmlstrength=yyfplus(2,__yy_gml_errCheck(yyftime(0.1,__yy_gml_errCheck(gmlteam_offense))));_inst.gmlmy_accel=yyfplus(0.09,__yy_gml_errCheck(yyftime(0.002,
 __yy_gml_errCheck(gmlteam_offense))));_inst.gmlskill=1;_inst.gmlstiff_arm=irandom(1);_inst.gmljumps=irandom(1);if(yyGetBool(global.gmlexhibition)){{_inst.gmlmy_accel=yyfplus(0.1,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_offense))));_inst.gmlskill=gmlteam_offense;_inst.gmlstiff_arm=yyfplus(_inst.gmlstiff_arm,irandom(1));_inst.gmljumps=yyfplus(_inst.gmljumps,irandom(1));};}else {if(yyfequal(yyInst(_inst,_other,97).gmlop_difficulty,4)){{_inst.gmlstiff_arm=0;_inst.gmljumps=0;};};};};}
-;var gmlmax_stiff=2;if((yyGetBool(yyfless(yyInst(_inst,_other,104).gmldifficulty,0)))&&(yyGetBool(!yyGetBool(global.gmlexhibition)))){gmlmax_stiff=1;};_inst.gmlstiff_arm=clamp(yyfminus(__yy_gml_errCheck(_inst.gmlstiff_arm),__yy_gml_errCheck(irandom(1))),0,gmlmax_stiff);_inst.gmljumps=clamp(yyfminus(__yy_gml_errCheck(_inst.gmljumps),__yy_gml_errCheck(irandom(1))),0,gmlmax_stiff);if(yyGetBool(irandom(9))){gmlskin=0;};break;}case 9:{_inst.gmlcollsize=2.5;if(yyGetBool(_inst.gmlpmap)){{_inst.gmlstrength=yyfplus(1,
+;var gmlmax_stiff=2;_inst.gmlstiff_arm=clamp(_inst.gmlstiff_arm,1,gmlmax_stiff);_inst.gmljumps=clamp(_inst.gmljumps,1,gmlmax_stiff);if(yyGetBool(irandom(9))){gmlskin=0;};break;}case 9:{_inst.gmlcollsize=2.5;if(yyGetBool(_inst.gmlpmap)){{_inst.gmlstrength=yyfplus(1,
 __yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength")))));_inst.gmlmy_accel=yyfplus(0.115,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed")))));_inst.gmlskill=gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"skill");_inst.gmlstiff_arm=irandom(1);if(yyfless(irandom(11),gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength"))){(g_yyPrePostObject__=_inst.gmlstiff_arm,
 _inst.gmlstiff_arm=(g_yyPrePostObject__ instanceof Long?_inst.gmlstiff_arm.add(1):++_inst.gmlstiff_arm),g_yyPrePostObject__);};if((yyGetBool(yyfequal(_inst.gmlstiff_arm,0)))&&(yyGetBool(yyfgreaterequal(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"strength"),10)))){(g_yyPrePostObject__=_inst.gmlstiff_arm,_inst.gmlstiff_arm=(g_yyPrePostObject__ instanceof Long?_inst.gmlstiff_arm.add(1):++_inst.gmlstiff_arm),g_yyPrePostObject__);};_inst.gmljumps=irandom(1);if(yyfless(irandom(11),gml_Script_s_get_attribute(_inst,
 _other,_inst.gmlpmap,"speed"))){(g_yyPrePostObject__=_inst.gmljumps,_inst.gmljumps=(g_yyPrePostObject__ instanceof Long?_inst.gmljumps.add(1):++_inst.gmljumps),g_yyPrePostObject__);};if((yyGetBool(yyfequal(_inst.gmljumps,0)))&&(yyGetBool(yyfgreaterequal(gml_Script_s_get_attribute(_inst,_other,_inst.gmlpmap,"speed"),10)))){(g_yyPrePostObject__=_inst.gmljumps,_inst.gmljumps=(g_yyPrePostObject__ instanceof Long?_inst.gmljumps.add(1):++_inst.gmljumps),g_yyPrePostObject__);};if(yyfless(yyfminus(__yy_gml_errCheck(ds_map_find_value(_inst.gmlpmap,
@@ -6764,7 +6764,7 @@ _other,_inst.gmlpmap,"speed"))){(g_yyPrePostObject__=_inst.gmljumps,_inst.gmljum
 _inst.gmljumps=(g_yyPrePostObject__ instanceof Long?_inst.gmljumps.subtract(1):--_inst.gmljumps),g_yyPrePostObject__);break;}};};};};}else {{_inst.gmlstrength=yyfplus(1,__yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gmlteam_offense))));_inst.gmlmy_accel=yyfplus(0.10500000000000001,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_offense))));_inst.gmlskill=1;_inst.gmlstiff_arm=irandom(1);_inst.gmljumps=irandom(1);if(yyGetBool(global.gmlexhibition)){{_inst.gmlmy_accel=yyfplus(0.115,__yy_gml_errCheck(yyftime(0.002,
 __yy_gml_errCheck(gmlteam_offense))));_inst.gmlskill=gmlteam_offense;_inst.gmlstiff_arm=yyfplus(_inst.gmlstiff_arm,irandom(1));_inst.gmljumps=yyfplus(_inst.gmljumps,irandom(1));};}else {if(yyfequal(yyInst(_inst,_other,97).gmlop_difficulty,4)){{_inst.gmlstiff_arm=0;_inst.gmljumps=0;};};};};};if(!yyGetBool(global.gmlexhibition)){{if(yyfless(yyInst(_inst,_other,104).gmldifficulty,2)){{_inst.gmlstiff_arm=yyfminus(_inst.gmlstiff_arm,1);_inst.gmljumps=yyfminus(_inst.gmljumps,1);};}else {if(yyfless(yyInst(_inst,
 _other,104).gmldifficulty,5)){{_inst.gmlstiff_arm=yyfminus(_inst.gmlstiff_arm,irandom(1));_inst.gmljumps=yyfminus(_inst.gmljumps,irandom(1));};};};};};if(yyfless(_inst.gmlstiff_arm,0)){_inst.gmlstiff_arm=0;};if(yyfless(_inst.gmljumps,0)){_inst.gmljumps=0;};if(yyGetBool(irandom(9))){gmlskin=0;};break;}case 10:{if(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,0)){gmlteam_defense=clamp(yyfplus(__yy_gml_errCheck(gmlteam_defense),3),1,10);};if(yyfequal(yyInst(_inst,_other,104).gmldown,6)){gmlteam_defense=yyfplus(gmlteam_defense,
-3);};_inst.gmlcollsize=10;_inst.gmlstrength=yyfplus(3.5,__yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gmlteam_defense))));if(yyfgreaterequal(yyInst(_inst,_other,97).gmlop_difficulty,3)){_inst.gmlstrength=yyfplus(4,__yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gmlteam_defense))));};_inst.gmlmy_tackle_limit=yyftime(__yy_gml_errCheck(yyfplus(20,__yy_gml_errCheck(gmlteam_defense))),__yy_gml_errCheck(irandom_range(3,5)));_inst.gmlmy_accel=yyfplus(0.035,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_defense))));
+3);};_inst.gmlcollsize=10;_inst.gmlstrength=yyfplus(3.5,__yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gmlteam_defense))));if(yyfgreaterequal(yyInst(_inst,_other,97).gmlop_difficulty,3)){_inst.gmlstrength=yyfplus(4,__yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gmlteam_defense))));};_inst.gmlmy_tackle_limit=yyftime(__yy_gml_errCheck(yyfplus(20,__yy_gml_errCheck(gmlteam_defense))),__yy_gml_errCheck(irandom_range(3,5)));_inst.gmlmy_accel=yyfplus(0.052,__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_defense))));
 gml_Script_s_set_anim(_inst,_other,1);break;}case 11:{if(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,0)){gmlteam_defense=clamp(yyfplus(__yy_gml_errCheck(gmlteam_defense),3),1,10);};_inst.gmlcollsize=5;_inst.gmlstrength=yyfplus(2,__yy_gml_errCheck(yyftime(0.1,__yy_gml_errCheck(gmlteam_defense))));_inst.gmlmy_tackle_limit=yyfplus(20,__yy_gml_errCheck(gmlteam_defense));_inst.gmlmy_accel=yyfplus(yyfplus(0.065,__yy_gml_errCheck(random(0.005))),__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_defense))));
 if(yyfequal(yyInst(_inst,_other,97).gmlop_difficulty,4)){_inst.gmlmy_accel=yyfplus(0.07,__yy_gml_errCheck(yyftime(0.003,__yy_gml_errCheck(gmlteam_defense))));};break;}case 12:{_inst.gmlcollsize=5;_inst.gmlstrength=yyfplus(1,__yy_gml_errCheck(yyftime(0.2,__yy_gml_errCheck(gmlteam_defense))));_inst.gmlmy_tackle_limit=yyfplus(20,__yy_gml_errCheck(gmlteam_defense));_inst.gmlmy_accel=yyfplus(yyfplus(0.065,__yy_gml_errCheck(random_range(0.04,0.055))),__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_defense))));
 if(yyfequal(yyInst(_inst,_other,97).gmlop_difficulty,3)){_inst.gmlmy_accel=yyfplus(yyfplus(0.065,__yy_gml_errCheck(random_range(0.05,0.06))),__yy_gml_errCheck(yyftime(0.002,__yy_gml_errCheck(gmlteam_defense))));}else {if(yyfequal(yyInst(_inst,_other,97).gmlop_difficulty,4)){_inst.gmlmy_accel=yyfplus(0.135,__yy_gml_errCheck(yyftime(0.003,__yy_gml_errCheck(gmlteam_defense))));};};if((yyGetBool(gml_Script_s_is_kickoff(_inst,_other,false)))&&(yyGetBool(yyfnotequal(yyInst(_inst,_other,104).gmlpossession,
@@ -6960,7 +6960,7 @@ _other);};}else {{_inst.gmljforce=0;};};};break;}case 2:{if((yyGetBool(yyfequal(
 _inst.y,yyInst(_inst,_other,111).gmlbounce_x,yyInst(_inst,_other,111).gmlbounce_y);_inst.gmljforce=clamp(yyfdivide(__yy_gml_errCheck(_inst.gmlbouncedist),40),0.25,1);};}else {if(!yyGetBool(path_exists(_inst.gmlmy_route))){{_inst.gmljforce=0;if((yyGetBool(yyfnotequal(_inst.gmlmy_route_end_dir,999)))&&(yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)))){{_inst.gmljdir=_inst.gmlmy_route_end_dir;_inst.gmljforce=1;};};};};};};break;}};if(!yyGetBool(path_exists(_inst.gmlmy_route))){{var gmlarmstrength=0;
 var gmlqb=gml_Script_s_get_quarterback(_inst,_other);if((yyGetBool(gmlqb))&&(yyGetBool(yyInst(_inst,_other,gmlqb).gmlpmap))){gmlarmstrength=gml_Script_s_get_attribute(_inst,_other,yyInst(_inst,_other,gmlqb).gmlpmap,"strength");}else {if(yyGetBool(global.gmlexhibition)){gmlarmstrength=yyInst(_inst,_other,104).gmlteam_offense[__yy_gml_array_check_index(yyInst(_inst,_other,104).gmlpossession,yyInst(_inst,_other,104).gmlteam_offense)];};};var gmldist=yyfplus(260,__yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlarmstrength),
 40)));if((yyGetBool(gmlqb))&&(yyGetBool((yyGetBool(yyfequal(yyInst(_inst,_other,gmlball).gmlstate,2)))||(yyGetBool(yyfequal(yyInst(_inst,_other,gmlball).gmlstate,1)))))){{if(yyfgreater(_inst.gmlballdist,gmldist)){{_inst.gmljdir=_inst.gmlballdir;_inst.gmljforce=0.1;};};};};};};}}function gml_GlobalScript_s_aim_AI_defense(_inst,_other){(_inst.gmls_aim_AI_defense=__yy_method(_inst,gml_Script_s_aim_AI_defense));}function gml_Script_s_aim_AI_defense(_inst,_other){{if(yyGetBool(gml_Script_s_is_kickoff(_inst,
-_other,true))){return gml_Script_s_aim_AI_kickoff(_inst,_other);};var gmlball=global.gmlmaster_ball;var gmlcont=104;if(rbBreakdown(_inst,_other)){var rbT=rbCoverPick(_inst,_other);if(rbT){gml_Script_s_cover_object(_inst,_other,rbT,0.25);_inst.gmljforce=1;return;}}var ___sw962___=_inst.gmlposition;var ___swc963___=-1;if(yyCompareVal(___sw962___,6,g_GMLMathEpsilon,false)==0){___swc963___=0;}else if(yyCompareVal(___sw962___,9,g_GMLMathEpsilon,false)==0){___swc963___=1;}else if(yyCompareVal(___sw962___,8,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw962___,7,g_GMLMathEpsilon,false)==0){___swc963___=2;}switch(___swc963___){case 0:{var gmlqb=(-4);{var __yy__v1144=GetWithArray(107);
+_other,true))){return gml_Script_s_aim_AI_kickoff(_inst,_other);};var gmlball=global.gmlmaster_ball;var gmlcont=104;if(rbBreakdown(_inst,_other)){var rbT=rbCoverPick(_inst,_other);if(rbT){gml_Script_s_cover_object(_inst,_other,rbT,0.6);_inst.gmljforce=0.85;return;}}var ___sw962___=_inst.gmlposition;var ___swc963___=-1;if(yyCompareVal(___sw962___,6,g_GMLMathEpsilon,false)==0){___swc963___=0;}else if(yyCompareVal(___sw962___,9,g_GMLMathEpsilon,false)==0){___swc963___=1;}else if(yyCompareVal(___sw962___,8,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw962___,7,g_GMLMathEpsilon,false)==0){___swc963___=2;}switch(___swc963___){case 0:{var gmlqb=(-4);{var __yy__v1144=GetWithArray(107);
 for(var __yy__v1145 in __yy__v1144){if(!__yy__v1144.hasOwnProperty(__yy__v1145))continue;var __yy__v1146=__yy__v1144[__yy__v1145];if(yyfequal(__yy__v1146.gmlposition,1)){gmlqb=__yy__v1146.id;};}};if(yyGetBool(gmlqb)){{_inst.gmljforce=1;_inst.gmljdir=point_direction(_inst.x,_inst.y,yyInst(_inst,_other,gmlqb).x,yyInst(_inst,_other,gmlqb).y);};}else {{_inst.gmljforce=0;};};break;}case 1:{if((yyGetBool(yyfequal(yyInst(_inst,_other,gmlball).gmlstate,3)))&&(yyGetBool(yyfless(_inst.gmlbouncedist,150)))){{_inst.gmljdir=point_direction(_inst.x,
 _inst.y,yyInst(_inst,_other,111).gmlbounce_x,yyInst(_inst,_other,111).gmlbounce_y);_inst.gmljforce=clamp(yyfdivide(__yy_gml_errCheck(_inst.gmlbouncedist),40),0.25,0.75);};}else {{_inst.gmljdir=180;if(yyfequal(_inst.gmlfacing,(-1))){_inst.gmljdir=0;};_inst.gmljforce=0.3;var gmlopp=gml_Script_s_get_nearest_opponent_by_position(_inst,_other,_inst.id,4);if(!yyGetBool(gmlopp)){gmlopp=gml_Script_s_get_nearest_opponent_by_position(_inst,_other,_inst.id,3);}if((yyGetBool(yyfgreater(yyInst(_inst,_other,gmlcont).gmldefensive_cover,0)))||(yyGetBool(yyfless((yyGetBool(gmlopp))&&(yyGetBool(point_distance(_inst.x,
 _inst.y,yyInst(_inst,_other,gmlopp).x,yyInst(_inst,_other,gmlopp).y))),99999)))){{if(yyGetBool(gmlopp)){{gml_Script_s_cover_object(_inst,_other,gmlopp,1);_inst.gmljforce=0.85;};};};};};};break;}case 2:{if((yyGetBool(yyfequal(yyInst(_inst,_other,gmlball).gmlstate,3)))&&(yyGetBool(yyfless(_inst.gmlbouncedist,160)))){{_inst.gmljdir=point_direction(_inst.x,_inst.y,yyInst(_inst,_other,111).gmlbounce_x,yyInst(_inst,_other,111).gmlbounce_y);_inst.gmljforce=clamp(yyfdivide(__yy_gml_errCheck(_inst.gmlbouncedist),
@@ -7041,7 +7041,7 @@ _other){{{var __yy__v1186=GetWithArray(104);for(var __yy__v1187 in __yy__v1186){
 2,g_GMLMathEpsilon,false)==0){___swc1061___=0;}else if(yyCompareVal(___sw1060___,3,g_GMLMathEpsilon,false)==0){___swc1061___=1;}else if(yyCompareVal(___sw1060___,4,g_GMLMathEpsilon,false)==0){___swc1061___=2;}switch(___swc1061___){case 0:{gmld43=1;gmlblitz=1;gmlc1=7;gmlc4=1;break;}case 1:{gmld43=4;gmlblitz=1;gmlc1=4;gmlc4=1;break;}case 2:{gmld43=4;gmlblitz=1;gmlc1=4;gmlc4=1;break;}};break;}case 2:{var ___sw1062___=gmldist;var ___swc1063___=-1;if(yyCompareVal(___sw1062___,1,g_GMLMathEpsilon,false)==0){___swc1063___=0;
 }else if(yyCompareVal(___sw1062___,2,g_GMLMathEpsilon,false)==0){___swc1063___=1;}else if(yyCompareVal(___sw1062___,3,g_GMLMathEpsilon,false)==0){___swc1063___=2;}else if(yyCompareVal(___sw1062___,4,g_GMLMathEpsilon,false)==0){___swc1063___=3;}switch(___swc1063___){case 0:{gmld43=1;gmlblitz=2;gmlc1=6;gmlc4=1;break;}case 1:{gmld43=5;gmlblitz=3;gmlc1=1;gmlc4=1;break;}case 2:{gmld43=4;gmlblitz=3;gmlc1=1;gmlc4=2;break;}case 3:{gmld43=3;gmlblitz=4;gmlc1=1;gmlc4=4;break;}};break;}case 3:{gmld43=1;gmlblitz=5;gmlc1=1;
 gmlc4=1;break;}default :{break;}};var gmlplaycallroll=random_range(0,yyfplus(yyfplus(yyfplus(__yy_gml_errCheck(gmld43),__yy_gml_errCheck(gmlblitz)),__yy_gml_errCheck(gmlc1)),__yy_gml_errCheck(gmlc4)));gml_Script_slog(__yy__v1188,_inst,yyfplus("playcallroll = ",__yy_gml_errCheck(string(gmlplaycallroll))));__yy__v1188.gmldefensive_cover=2;if(yyfgreater(gmlplaycallroll,gmld43)){__yy__v1188.gmldefensive_cover=0;};if(yyfgreater(gmlplaycallroll,yyfplus(__yy_gml_errCheck(gmld43),__yy_gml_errCheck(gmlblitz)))){
-__yy__v1188.gmldefensive_cover=1;};if(yyfgreater(gmlplaycallroll,yyfplus(yyfplus(__yy_gml_errCheck(gmld43),__yy_gml_errCheck(gmlblitz)),__yy_gml_errCheck(gmlc1)))){__yy__v1188.gmldefensive_cover=3;};global.gmlblown_slot=(-1);var gmlpr=random(1);if(gmlpr<0.4){global.gmlpress_f=random_range(0.4,0.6);}else {if(gmlpr<0.75){global.gmlpress_f=random_range(0.7,0.9);}else {global.gmlpress_f=1;}};var gmlsurp=random(1);if(gmlsurp<0.14){__yy__v1188.gmldefensive_cover=0;}else {if(gmlsurp<0.26){__yy__v1188.gmldefensive_cover=irandom(3);}};if(random(1)<0.18){global.gmlblown_slot=irandom(2);};}}};}}function gml_GlobalScript_s_set_up_fieldgoal(_inst,_other,argument0){(_inst.gmls_set_up_fieldgoal=__yy_method(_inst,gml_Script_s_set_up_fieldgoal));}function gml_Script_s_set_up_fieldgoal(_inst,_other,argument0){{show_debug_message("s_set_up_fieldgoal");if(yyGetBool(yyInst(_inst,_other,97).gmlqb_mode)){
+__yy__v1188.gmldefensive_cover=1;};if(yyfgreater(gmlplaycallroll,yyfplus(yyfplus(__yy_gml_errCheck(gmld43),__yy_gml_errCheck(gmlblitz)),__yy_gml_errCheck(gmlc1)))){__yy__v1188.gmldefensive_cover=3;};global.gmlblown_slot=(-1);var gmlpr=random(1);if(gmlpr<0.4){global.gmlpress_f=random_range(0.4,0.6);}else {if(gmlpr<0.75){global.gmlpress_f=random_range(0.7,0.9);}else {global.gmlpress_f=1;}};var gmlsurp=random(1);if(gmlsurp<0.14){__yy__v1188.gmldefensive_cover=0;}else {if(gmlsurp<0.26){__yy__v1188.gmldefensive_cover=irandom(3);}};if(random(1)<0.4){global.gmlblown_slot=irandom(2);};}}};}}function gml_GlobalScript_s_set_up_fieldgoal(_inst,_other,argument0){(_inst.gmls_set_up_fieldgoal=__yy_method(_inst,gml_Script_s_set_up_fieldgoal));}function gml_Script_s_set_up_fieldgoal(_inst,_other,argument0){{show_debug_message("s_set_up_fieldgoal");if(yyGetBool(yyInst(_inst,_other,97).gmlqb_mode)){
 {if(yyfequal(argument0,2)){gml_Script_s_action_result(_inst,_other,11);}else {gml_Script_s_action_result(_inst,_other,10);};return;};};_inst.gmlplaystart_time=g_pBuiltIn.get_current_time();global.gmlreplay_do=false;{var __yy__v1189=GetWithArray(104);for(var __yy__v1190 in __yy__v1189){if(!__yy__v1189.hasOwnProperty(__yy__v1190))continue;var __yy__v1191=__yy__v1189[__yy__v1190];{__yy__v1191.alarm=__yy_gml_array_check(__yy__v1191.alarm,3158049475);__yy__v1191.alarm[__yy_gml_array_check_index_set(0)]=0;gml_Script_s_reset_wind(__yy__v1191,
 _inst);__yy__v1191.gmlkicking=argument0;__yy__v1191.gmlscored_by=(-1);if(yyfequal(__yy__v1191.gmlkicking,2)){__yy__v1191.gmlscrimmage=35;};__yy__v1191.gmlx_scrim=yyfplus(1300,__yy_gml_errCheck(yyftime(yyftime(__yy_gml_errCheck(__yy__v1191.gmlscrimmage),20),__yy_gml_errCheck(__yy__v1191.gmldrivedir))));__yy__v1191.gmlx_yards=yyfplus(__yy_gml_errCheck(__yy__v1191.gmlx_scrim),__yy_gml_errCheck(yyftime(yyftime(__yy_gml_errCheck(__yy__v1191.gmlyards),20),__yy_gml_errCheck(__yy__v1191.gmldrivedir))));
 __yy__v1191.gmly_scrim=300;(g_yyPrePostObject__=__yy__v1191.gmlkicks,__yy__v1191.gmlkicks=(g_yyPrePostObject__ instanceof Long?__yy__v1191.gmlkicks.add(1):++__yy__v1191.gmlkicks),g_yyPrePostObject__);if(yyfgreater(__yy__v1191.gmlsnaps,0)){(g_yyPrePostObject__=__yy__v1191.gmlsnaps,__yy__v1191.gmlsnaps=(g_yyPrePostObject__ instanceof Long?__yy__v1191.gmlsnaps.subtract(1):--__yy__v1191.gmlsnaps),g_yyPrePostObject__);};if((yyGetBool(yyfnotequal(__yy__v1191.gmlkicking,2)))&&(yyGetBool(!yyGetBool(yyInst(_inst,
@@ -7202,7 +7202,7 @@ yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_touchdowns")),5));gmlx
 yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_yards")),0.4));gmleffort=clamp(yyfdivide(__yy_gml_errCheck(yyfplus(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_yards")),__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_yards")))),50),0,10);break;}case 5:{gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_tackles")),5));gmlxp_g=yyfminus(gmlxp_g,yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_sacks")),2.5));gmleffort=yyfplus(gmleffort,ds_map_find_value(gmlpmap,
 "stat_tackles"));break;}default :{gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_tackles")),5));gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_fumbles")),5));gmlxp_g=yyfplus(gmlxp_g,yyftime(yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_sacks")),2.5),2));gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"stat_return_yards")),0.1));gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(ds_map_find_value(gmlpmap,
 "stat_return_tds")),5));gmleffort=yyfplus(gmleffort,ds_map_find_value(gmlpmap,"stat_tackles"));break;}};if(rbFpsApplies(gmlpmap)){gmlxp_g=yyfplus(yyftime(__yy_gml_errCheck(__yy__v1227.gmlfacility_training),2),yyftime(gml_Script_s_get_match_rating(__yy__v1227,_inst,gmlpmap),RB_FPS_XP_PER_RATING));};if((yyGetBool(yyfequal(ds_map_find_value(gmloc,"trait"),7)))&&(yyGetBool(gml_Script_s_is_offensive_player(__yy__v1227,_inst,gmlpmap)))){gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(gmlxp_lev),5));}else {if((yyGetBool(yyfequal(ds_map_find_value(gmldc,"trait"),7)))&&(yyGetBool(!yyGetBool(gml_Script_s_is_offensive_player(__yy__v1227,_inst,gmlpmap))))){gmlxp_g=yyfplus(gmlxp_g,yyftime(__yy_gml_errCheck(gmlxp_lev),
-5));};};var gmltrainingreg=yyInst(_inst,_other,97).gmltraining_reg_df;if(yyGetBool(gml_Script_s_is_offensive_player(__yy__v1227,_inst,gmlpmap))){gmltrainingreg=yyInst(_inst,_other,97).gmltraining_reg_of;};if(yyfequal(gmltrainingreg,1)){gmlxp_g=yyftime(gmlxp_g,0.6);}else {if(yyfequal(gmltrainingreg,3)){gmlxp_g=yyftime(gmlxp_g,1.5);};};gmlxp_g=yyftime(gmlxp_g,rbDevXpMult(gmlpmap));gmlxp_g=Math.max(gmlxp_g,0);ds_map_set(gmlpmap,"xp_gain",yyfplus(__yy_gml_errCheck(ds_map_find_value(gmlpmap,
+5));};};var gmltrainingreg=yyInst(_inst,_other,97).gmltraining_reg_df;if(yyGetBool(gml_Script_s_is_offensive_player(__yy__v1227,_inst,gmlpmap))){gmltrainingreg=yyInst(_inst,_other,97).gmltraining_reg_of;};if(yyfequal(gmltrainingreg,1)){gmlxp_g=yyftime(gmlxp_g,0.6);}else {if(yyfequal(gmltrainingreg,3)){gmlxp_g=yyftime(gmlxp_g,1.5);};};gmlxp_g=yyftime(gmlxp_g,rbDevXpMult(gmlpmap));gmlxp_g=clamp(gmlxp_g,0,yyftime(__yy_gml_errCheck(gmlxp_lev),200));ds_map_set(gmlpmap,"xp_gain",yyfplus(__yy_gml_errCheck(ds_map_find_value(gmlpmap,
 "xp_gain")),__yy_gml_errCheck(round(gmlxp_g))));gmleffort=yyfplus(25,__yy_gml_errCheck(real(ds_map_find_value(gmlpmap,"age"))));gmleffort=yyfplus(gmleffort,clamp(round(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,97).gmlweek),0.6)),2,10));gmleffort=yyfplus(gmleffort,gml_Script_s_get_match_rating(__yy__v1227,_inst,gmlpmap));if(yyfequal(ds_map_find_value(gmlpmap,"position"),10)){gmleffort=yyftime(gmleffort,0.5);};ds_map_set(gmlpmap,"condition",clamp(round(yyfminus(__yy_gml_errCheck(ds_map_find_value(gmlpmap,
 "condition")),__yy_gml_errCheck(gmleffort))),1,100));if((yyGetBool(yyfequal(ds_map_find_value(gmlpmap,"position"),10)))&&(yyGetBool(yyfless(ds_map_find_value(gmlpmap,"stat_attempts"),1)))){continue;};if(!yyGetBool(gmlinjury_done)){gmlinjury_done=gml_Script_s_check_for_injury(__yy__v1227,_inst,gmlpmap);};}};if(!yyGetBool(gml_Script_s_simming_action(__yy__v1227,_inst))){{if(yyfgreaterequal(gmlqb_passing,200)){gml_Script_s_complete_achievement(__yy__v1227,_inst,"ACH_GAME_PASS_200");};if(yyfgreaterequal(gmlqb_passing,
 300)){gml_Script_s_complete_achievement(__yy__v1227,_inst,"ACH_GAME_PASS_300");};if(yyfgreaterequal(gmlqb_passing,400)){gml_Script_s_complete_achievement(__yy__v1227,_inst,"ACH_GAME_PASS_400");};if(yyfgreaterequal(gmlqb_passing,500)){gml_Script_s_complete_achievement(__yy__v1227,_inst,"ACH_GAME_PASS_500");};if(yyfgreaterequal(gmltotal_passing,200)){gml_Script_s_complete_achievement(__yy__v1227,_inst,"ACH_GAME_PASS_200");};if(yyfgreaterequal(gmltotal_passing,300)){gml_Script_s_complete_achievement(__yy__v1227,
@@ -9173,7 +9173,7 @@ var __yy__v2101=__yy__v2099[__yy__v2100];if(yyGetBool(__yy__v2101.gmlvelocity)){
 gmlinp=true;};};if((yyGetBool(gmlinp))||(yyGetBool(_inst.gmlcomm_proceed))){{gml_Script_s_clear_clock(_inst,_other);gml_Script_s_update_commentary(_inst,_other);};};gml_Script_s_update_game_clock(_inst,_other);gml_Script_s_pause_step(_inst,_other);return;break;}case 1:{if(yyfequal(instance_number(110),0)){{gml_Script_slog(_inst,_other,"obj_controller:STATE_ACTION");gml_Script_slog_roster(_inst,_other,"controller step",0);gml_Script_slog_roster(_inst,_other,"controller step",1);gml_Script_s_set_up_play(_inst,
 _other,false);gml_Script_s_create_head2head_message(_inst,_other);};};gml_Script_s_update_game_timer(_inst,_other);if(yyfnotequal(g_pBuiltIn.get_os_type(),21)){gml_Script_s_update_manual_gestures(_inst,_other);};if(yyGetBool(global.gmldebug)){gml_Script_s_check_ingame_control_change(_inst,_other);};break;}case 2:{gml_Script_s_replay_controls(_inst,_other);gml_Script_s_pause_step(_inst,_other);return;break;}};{var __yy__v2102=GetWithArray(global.gmlmaster_ball);for(var __yy__v2103 in __yy__v2102){if(!__yy__v2102.hasOwnProperty(__yy__v2103))continue;
 var __yy__v2104=__yy__v2102[__yy__v2103];{if((yyGetBool(__yy__v2104.gmlis_dead))&&(yyGetBool(yyflessequal(_inst.alarm[__yy_gml_array_check_index(0,_inst.alarm)],0)))){{_inst.alarm=__yy_gml_array_check(_inst.alarm,1584050178);_inst.alarm[__yy_gml_array_check_index_set(0)]=100;if((yyGetBool(yyfequal(__yy__v2104.gmlstate,6)))||(yyGetBool(yyfequal(__yy__v2104.gmlstate,4)))){_inst.alarm[__yy_gml_array_check_index_set(0)]=200;};};};}}};gml_Script_s_pause_step(_inst,_other);}function gml_Object_obj_controller_Draw_64(_inst,
-_other){rbSimBtnDraw(_inst,_other);window.rbJoyG=false;window.rbJV=null;if(!window.rbPt){window.rbPt={};window.rbP={};var rbU=function(e){var c=document.getElementById("canvas"),r=c.getBoundingClientRect();window.rbPt[e.pointerId]={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,d:(e.type=="pointerup"||e.type=="pointercancel")?false:(e.pointerType=="mouse"?e.buttons>0:true)};};["pointerdown","pointermove","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,rbU,true);});window.rbS={};window.rbLU=null;["pointerdown","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,function(e){var t=performance.now();if(n=="pointerdown"){window.rbS[e.pointerId]={t:t,x:e.clientX,y:e.clientY};}else{var s=window.rbS[e.pointerId];if(s){window.rbLU={t:t,dur:t-s.t,dist:Math.sqrt((e.clientX-s.x)*(e.clientX-s.x)+(e.clientY-s.y)*(e.clientY-s.y))};}}},true);});}var rbN={},rbGW=display_get_gui_width(),rbGH=display_get_gui_height();for(var rbk in window.rbPt){var rbp=window.rbPt[rbk];rbp.gx=rbp.x*rbGW;rbp.gy=rbp.y*rbGH;rbN[rbk]=rbp.d&&!window.rbP[rbk];window.rbP[rbk]=rbp.d;}try{if(gml_Script_s_can_throw(_inst,_other)&&[1,2,18].indexOf(Number(yyInst(_inst,_other,global.gmlmaster_ball).gmlstate))>=0){var _jp=3,_jr=9,_jcx=55,_jcy=display_get_gui_height()-55;draw_set_color(16777215);for(var _jy=-_jr;_jy<=_jr;_jy++){for(var _jx=-_jr;_jx<=_jr;_jx++){var _jd=_jx*_jx+_jy*_jy;if(_jd<=_jr*_jr&&_jd>(_jr-1.6)*(_jr-1.6)){draw_set_alpha(0.35);draw_rectangle(_jcx+_jx*_jp,_jcy+_jy*_jp,_jcx+_jx*_jp+_jp-1,_jcy+_jy*_jp+_jp-1,0);}}}var _jm=_jr*_jp,_jdv=null;if(_inst.rbJg&&window.rbPt[_inst.rbJd]&&window.rbPt[_inst.rbJd].d){_jdv=window.rbPt[_inst.rbJd];}else{_inst.rbJg=false;for(var _jq in window.rbPt){if(rbN[_jq]){var _qx=window.rbPt[_jq].gx-_jcx,_qy=window.rbPt[_jq].gy-_jcy;if(Math.sqrt(_qx*_qx+_qy*_qy)<_jm*1.5){_jdv=window.rbPt[_jq];_inst.rbJg=true;_inst.rbJd=_jq;break;}}}}if(!_jdv){_inst.rbJx=0;_inst.rbJy=0;}else{var _jdx=_jdv.gx-_jcx,_jdy=_jdv.gy-_jcy,_jl=Math.sqrt(_jdx*_jdx+_jdy*_jdy),_js=_jl>_jm?_jm/_jl:1;_inst.rbJx=_jdx*_js;_inst.rbJy=_jdy*_js;}window.rbJoyG=!!_inst.rbJg;window.rbJV=_inst.rbJg?[_inst.rbJx,_inst.rbJy,_jm]:null;var _kx=_jcx+Math.round((_inst.rbJx||0)/_jp)*_jp,_ky=_jcy+Math.round((_inst.rbJy||0)/_jp)*_jp;draw_set_alpha(0.55);for(var _ka=-3;_ka<=3;_ka++){for(var _kb=-3;_kb<=3;_kb++){if(_ka*_ka+_kb*_kb<=9){draw_rectangle(_kx+_kb*_jp,_ky+_ka*_jp,_kx+_kb*_jp+_jp-1,_ky+_ka*_jp+_jp-1,0);}}}var rbcx=_jcx,rbcy=_jcy-_jm-34,rbL=yyInst(_inst,_other,global.gmlmaster_ball);for(var rbq in rbN){if(rbN[rbq]){var rbwx=window.rbPt[rbq].gx-rbcx,rbwy=window.rbPt[rbq].gy-rbcy;if(Math.sqrt(rbwx*rbwx+rbwy*rbwy)<20){rbL.gmlbullet_throw=yyGetBool(rbL.gmlbullet_throw)?0:true;}}}draw_set_color(255);draw_set_alpha(yyGetBool(rbL.gmlbullet_throw)?0.8:0.35);for(var rbj=-4;rbj<=4;rbj++){for(var rbi=-4;rbi<=4;rbi++){if(rbi*rbi+rbj*rbj<=18){draw_rectangle(rbcx+rbi*_jp,rbcy+rbj*_jp,rbcx+rbi*_jp+_jp-1,rbcy+rbj*_jp+_jp-1,0);}}}draw_set_alpha(1);draw_set_color(16777215);}}catch(_je){}if(yyGetBool(global.gmldebug)){{draw_set_font(global.gmlfnt_small_flex);draw_set_valign(1);draw_set_halign(1);gml_Script_draw_hd_text(_inst,_other,yyfdivide(__yy_gml_errCheck(display_get_gui_width()),2),yyfminus(__yy_gml_errCheck(display_get_gui_height()),10),"DEBUG");gml_Script_draw_hd_text(_inst,_other,10,10,yyfplus("Exhibition = ",__yy_gml_errCheck(string(global.gmlexhibition))));gml_Script_draw_hd_text(_inst,_other,30,30,string(gml_Script_s_is_kickoff(_inst,_other,true)));};};if(yyfequal(_inst.gmlstate,
+_other){rbSimBtnDraw(_inst,_other);window.rbJoyG=false;window.rbJV=null;if(!window.rbPt){window.rbPt={};window.rbP={};var rbU=function(e){var c=document.getElementById("canvas"),r=c.getBoundingClientRect();window.rbPt[e.pointerId]={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,d:(e.type=="pointerup"||e.type=="pointercancel")?false:(e.pointerType=="mouse"?e.buttons>0:true)};};["pointerdown","pointermove","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,rbU,true);});window.rbS={};window.rbLU=null;["pointerdown","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,function(e){var t=performance.now();if(n=="pointerdown"){window.rbS[e.pointerId]={t:t,x:e.clientX,y:e.clientY};}else{var s=window.rbS[e.pointerId];if(s){window.rbLU={t:t,dur:t-s.t,dist:Math.sqrt((e.clientX-s.x)*(e.clientX-s.x)+(e.clientY-s.y)*(e.clientY-s.y))};}}},true);});}var rbN={},rbGW=display_get_gui_width(),rbGH=display_get_gui_height();for(var rbk in window.rbPt){var rbp=window.rbPt[rbk];rbp.gx=rbp.x*rbGW;rbp.gy=rbp.y*rbGH;rbN[rbk]=rbp.d&&!window.rbP[rbk];window.rbP[rbk]=rbp.d;}try{if(gml_Script_s_can_throw(_inst,_other)&&[1,2,18].indexOf(Number(yyInst(_inst,_other,global.gmlmaster_ball).gmlstate))>=0){var _jp=3,_jr=9,_jcx=55,_jcy=display_get_gui_height()-55;draw_set_color(16777215);for(var _jy=-_jr;_jy<=_jr;_jy++){for(var _jx=-_jr;_jx<=_jr;_jx++){var _jd=_jx*_jx+_jy*_jy;if(_jd<=_jr*_jr&&_jd>(_jr-1.6)*(_jr-1.6)){draw_set_alpha(0.35);draw_rectangle(_jcx+_jx*_jp,_jcy+_jy*_jp,_jcx+_jx*_jp+_jp-1,_jcy+_jy*_jp+_jp-1,0);}}}var _jm=_jr*_jp,_jdv=null;if(_inst.rbJg&&window.rbPt[_inst.rbJd]&&window.rbPt[_inst.rbJd].d){_jdv=window.rbPt[_inst.rbJd];}else{_inst.rbJg=false;for(var _jq in window.rbPt){if(rbN[_jq]){var _qx=window.rbPt[_jq].gx-_jcx,_qy=window.rbPt[_jq].gy-_jcy;if(Math.sqrt(_qx*_qx+_qy*_qy)<_jm*1.5){_jdv=window.rbPt[_jq];_inst.rbJg=true;_inst.rbJd=_jq;break;}}}}if(!_jdv){_inst.rbJx=0;_inst.rbJy=0;}else{var _jdx=_jdv.gx-_jcx,_jdy=_jdv.gy-_jcy,_jl=Math.sqrt(_jdx*_jdx+_jdy*_jdy),_js=_jl>_jm?_jm/_jl:1;_inst.rbJx=_jdx*_js;_inst.rbJy=_jdy*_js;}window.rbJoyG=!!_inst.rbJg;window.rbJV=_inst.rbJg?[_inst.rbJx,_inst.rbJy,_jm]:null;var _kx=_jcx+Math.round((_inst.rbJx||0)/_jp)*_jp,_ky=_jcy+Math.round((_inst.rbJy||0)/_jp)*_jp;draw_set_alpha(0.55);for(var _ka=-3;_ka<=3;_ka++){for(var _kb=-3;_kb<=3;_kb++){if(_ka*_ka+_kb*_kb<=9){draw_rectangle(_kx+_kb*_jp,_ky+_ka*_jp,_kx+_kb*_jp+_jp-1,_ky+_ka*_jp+_jp-1,0);}}}var rbcx=_jcx,rbcy=_jcy-_jm-34,rbL=yyInst(_inst,_other,global.gmlmaster_ball);for(var rbq in rbN){if(rbN[rbq]){var rbwx=window.rbPt[rbq].gx-rbcx,rbwy=window.rbPt[rbq].gy-rbcy;if(Math.sqrt(rbwx*rbwx+rbwy*rbwy)<20){if(rbL.rbLob){rbL.rbLob=false;rbL.gmlbullet_throw=0;}else if(yyGetBool(rbL.gmlbullet_throw)){rbL.rbLob=true;rbL.gmlbullet_throw=0;}else{rbL.gmlbullet_throw=true;}}}}draw_set_color(rbL.rbLob?16711680:255);draw_set_alpha((yyGetBool(rbL.gmlbullet_throw)||rbL.rbLob)?0.8:0.35);for(var rbj=-4;rbj<=4;rbj++){for(var rbi=-4;rbi<=4;rbi++){if(rbi*rbi+rbj*rbj<=18){draw_rectangle(rbcx+rbi*_jp,rbcy+rbj*_jp,rbcx+rbi*_jp+_jp-1,rbcy+rbj*_jp+_jp-1,0);}}}draw_set_alpha(1);draw_set_color(16777215);}}catch(_je){}if(yyGetBool(global.gmldebug)){{draw_set_font(global.gmlfnt_small_flex);draw_set_valign(1);draw_set_halign(1);gml_Script_draw_hd_text(_inst,_other,yyfdivide(__yy_gml_errCheck(display_get_gui_width()),2),yyfminus(__yy_gml_errCheck(display_get_gui_height()),10),"DEBUG");gml_Script_draw_hd_text(_inst,_other,10,10,yyfplus("Exhibition = ",__yy_gml_errCheck(string(global.gmlexhibition))));gml_Script_draw_hd_text(_inst,_other,30,30,string(gml_Script_s_is_kickoff(_inst,_other,true)));};};if(yyfequal(_inst.gmlstate,
 3)){{var gmlgw=60;if(yyfequal(_inst.gmldrivedir,1)){gmlgw=display_get_gui_width();};draw_set_font(global.gmlfnt_flex);draw_set_valign(0);draw_set_halign(1);if(yyfless(yyfmod(__yy_gml_errCheck(g_pBuiltIn.get_current_time()),1000),500)){{draw_set_color(0);gml_Script_draw_hd_text_ext_transformed(_inst,_other,yyfminus(__yy_gml_errCheck(gmlgw),30),8,"R",(-1),(-1),2,2,0);draw_set_color(16777215);gml_Script_draw_hd_text_ext_transformed(_inst,_other,yyfminus(__yy_gml_errCheck(gmlgw),32),6,"R",(-1),(-1),2,
 2,0);};};draw_set_alpha(0.3);draw_set_halign(2);var gmlstr="";if(yyGetBool(global.gmlexhibition)){gmlstr=gml_Script_s_str(_inst,_other,"ui_Exhibition");}else {{var ___sw1774___=yyInst(_inst,_other,97).gmlop_difficulty;var ___swc1775___=-1;if(yyCompareVal(___sw1774___,0,g_GMLMathEpsilon,false)==0){___swc1775___=0;}else if(yyCompareVal(___sw1774___,1,g_GMLMathEpsilon,false)==0){___swc1775___=1;}else if(yyCompareVal(___sw1774___,2,g_GMLMathEpsilon,false)==0){___swc1775___=2;}else if(yyCompareVal(___sw1774___,
 3,g_GMLMathEpsilon,false)==0){___swc1775___=3;}else if(yyCompareVal(___sw1774___,4,g_GMLMathEpsilon,false)==0){___swc1775___=4;}switch(___swc1775___){case 0:{gmlstr=yyfplus("D",__yy_gml_errCheck(string(yyfminus(16,__yy_gml_errCheck(yyfplus(5,__yy_gml_errCheck(yyInst(_inst,_other,97).gmlsuppress_difficulty)))))));break;}case 1:{gmlstr=gml_Script_s_str(_inst,_other,"ui_Easy");break;}case 2:{gmlstr=gml_Script_s_str(_inst,_other,"ui_Medium");break;}case 3:{gmlstr=gml_Script_s_str(_inst,_other,"ui_Hard");
@@ -9259,7 +9259,7 @@ yyfminus(__yy_gml_errCheck(_inst.gmlstart_y),__yy_gml_errCheck(_inst.gmlrange_y)
 yyfplus(__yy_gml_errCheck(_inst.gmlstart_y),__yy_gml_errCheck(gmlw)),gmlc,gmlc,gmlc,gmlc,0);}else {if(yyGetBool(gmlry)){draw_rectangle_colour(yyfminus(__yy_gml_errCheck(_inst.x),__yy_gml_errCheck(gmlw)),yyfminus(__yy_gml_errCheck(_inst.gmlstart_y),__yy_gml_errCheck(gmlry)),yyfplus(__yy_gml_errCheck(_inst.x),__yy_gml_errCheck(gmlw)),yyfplus(__yy_gml_errCheck(_inst.gmlstart_y),__yy_gml_errCheck(gmlry)),gmlc,gmlc,gmlc,gmlc,0);};};draw_set_alpha(1);if(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,
 3)){{if(yyfgreater(sin(yyfdivide(__yy_gml_errCheck(g_pBuiltIn.get_current_time()),200)),0.1)){draw_sprite_ext(_inst,83,0,_inst.x,yyfminus(__yy_gml_errCheck(_inst.y),32),2,2,0,65280,1);};};};}function gml_Object_obj_dummy_PreCreate_0(_inst,_other){event_inherited(_inst,_other);_inst.gmlstart_x=0;_inst.gmlstart_y=0;_inst.gmlmove_speed=0;_inst.gmlrange_x=0;_inst.gmlrange_y=0;_inst.gmledge_pause=0;_inst.gmlpause_time=0;_inst.gmldead=false;}function gml_Object_obj_dummy_Collision_obj_player(_inst,_other){
 if(yyfless(distance_to_object(_inst,_other),10)){{_inst.gmldead=true;if(yyfnotequal(_other.gmlanim,4)){gml_Script_s_set_anim(_other,_inst,4);};;};};}function gml_Object_obj_ball_Create_0(_inst,_other){event_inherited(_inst,_other);_inst.gmlstate=0;_inst.gmlholder=gml_Script_s_get_quarterback(_inst,_other);_inst.gmllast_touched_by=(-4);_inst.x=yyInst(_inst,_other,_inst.gmlholder).x;_inst.y=yyInst(_inst,_other,_inst.gmlholder).y;_inst.gmlxtouch=0;_inst.gmlytouch=0;_inst.gmltouch_starty=250;_inst.gmldragdist=0;
-_inst.gmldragx=0;_inst.gmldragy=0;_inst.gmlxthrow=0;_inst.gmlythrow=0;_inst.gmlis_dead=false;_inst.gmlxdead=0;_inst.gmlydead=0;_inst.gmlheight=1;_inst.gmllastheight=_inst.gmlheight;_inst.gmllast_x=0;_inst.gmllast_y=0;_inst.gmlxreceived=0;_inst.gmlyreceived=0;_inst.gmlbullet_throw=0;_inst.gmlbullet_throw_hold=false;_inst.gmldirec=0;if(yyfequal(yyInst(_inst,_other,104).gmldrivedir,(-1))){_inst.gmldirec=180;};_inst.gmlvelocity=0;_inst.gmlzvel=0;_inst.gmlroll=0;_inst.gmlrotation=0;_inst.gmlbouncecount=0;
+_inst.gmldragx=0;_inst.gmldragy=0;_inst.gmlxthrow=0;_inst.gmlythrow=0;_inst.gmlis_dead=false;_inst.gmlxdead=0;_inst.gmlydead=0;_inst.gmlheight=1;_inst.gmllastheight=_inst.gmlheight;_inst.gmllast_x=0;_inst.gmllast_y=0;_inst.gmlxreceived=0;_inst.gmlyreceived=0;_inst.gmlbullet_throw=0;_inst.rbLob=false;_inst.gmlbullet_throw_hold=false;_inst.gmldirec=0;if(yyfequal(yyInst(_inst,_other,104).gmldrivedir,(-1))){_inst.gmldirec=180;};_inst.gmlvelocity=0;_inst.gmlzvel=0;_inst.gmlroll=0;_inst.gmlrotation=0;_inst.gmlbouncecount=0;
 _inst.gmldropped_time=0;_inst.gmlfumble_time=0;_inst.gmlgoaldirec=0;_inst.gmlkickflip=1;_inst.gmlkickpow=0;_inst.gmlkicky=yyfplus(300,__yy_gml_errCheck(irandom_range((-100),100)));_inst.gmlkickx=2510;_inst.gmlcpu_kickpow=irandom_range(38.5,55);_inst.gmlimage_speed_previous=_inst.image_speed;if(yyfequal(yyInst(_inst,_other,104).gmldrivedir,(-1))){{_inst.gmlkickx=90;_inst.gmlgoaldirec=180;};};if(yyGetBool(yyInst(_inst,_other,104).gmlkicking)){_inst.gmlkickpow=20;};if(yyGetBool(gml_Script_s_cpu_is_kicking_off(_inst,
 _other))){{var ___sw1824___=_inst.gmlkickx;var ___swc1825___=-1;if(yyCompareVal(___sw1824___,90,g_GMLMathEpsilon,false)==0){___swc1825___=0;}else if(yyCompareVal(___sw1824___,2510,g_GMLMathEpsilon,false)==0){___swc1825___=1;}switch(___swc1825___){case 0:{_inst.gmlkickx=2510;break;}case 1:{_inst.gmlkickx=90;break;}};};};_inst.gmlmy_shadow=layer_sprite_create(layer_get_id("Shadows"),_inst.x,_inst.y,3);layer_sprite_blend(_inst.gmlmy_shadow,0);layer_sprite_alpha(_inst.gmlmy_shadow,0.2);var gmli=0;for(;yyfless(gmli,
 20);(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{_inst.gmll_blur=__yy_gml_array_check(_inst.gmll_blur,2127366110);_inst.gmll_blur[__yy_gml_array_check_index_chain(gmli,_inst.gmll_blur)][__yy_gml_array_check_index_set(0)]=0;_inst.gmll_blur[__yy_gml_array_check_index_chain(gmli,_inst.gmll_blur)][__yy_gml_array_check_index_set(1)]=0;}};var ___sw1826___=yyInst(_inst,_other,97).gmlop_ball;var ___swc1827___=-1;if(yyCompareVal(___sw1826___,0,
@@ -13298,8 +13298,8 @@ function rbConBack(){
 }
 function rbConCC(){
     var o = rbBjOff();
-    var w = 71, h = 32;
-    try { w = sprite_get_width(126); h = sprite_get_height(126); } catch (_e) {}
+    var w = 74, h = 26;
+    try { w = sprite_get_width(196); h = sprite_get_height(196); } catch (_e) {}
     return { x: o.x + 84, y: o.y + 44, w: w, h: h };
 }
 function rbConSG(){ var c = rbConCC(); return { x: c.x, y: c.y + c.h + 12, w: c.w, h: c.h }; }
@@ -13349,6 +13349,24 @@ function rbFpsCount(){
         rbFpsState.frames = 0; rbFpsState.last = now;
         if (rbFpsState.el) rbFpsState.el.textContent = "FPS " + steps;
     }
+}
+// PUNT RETURN button: sits to the right of the COACH CREDITS button (same row). ON/OFF.
+// Same saved option the punt return module gates on: rb_phase_enabled('punt_return') reads ds_map key "rb_phase_punt_return"
+// in the master options map (default on). Written through RBC27Phases.set, which also saves the options.
+function rbConPunt(){ var c = rbConCC(); return { x: c.x + c.w + 80, y: c.y, w: c.w, h: c.h }; }
+function rbPuntReturnOn(_i,_o){
+    try {
+        var mp = yyInst(_i, _o, 97).gmlmap_options;
+        if (ds_map_exists(mp, "rb_phase_punt_return")) { return !!Number(ds_map_find_value(mp, "rb_phase_punt_return")); }
+    } catch (e) {}
+    return true;
+}
+function rbPuntReturnToggle(_i,_o){
+    var on = !rbPuntReturnOn(_i,_o);
+    try {
+        if (window.RBC27Phases && typeof window.RBC27Phases.set === "function") { window.RBC27Phases.set("punt_return", on, _o); }
+        else { ds_map_set(yyInst(_i, _o, 97).gmlmap_options, "rb_phase_punt_return", on ? 1 : 0); try { gml_Script_s_save_options(yyInst(_i, _o, 97), _o); } catch (e2) {} }
+    } catch (e) { try { console.error("punt return toggle error", e); } catch (x) {} }
 }
 function rbConFps(){ var r = rbConRes(); return { x: r.x, y: r.y + r.h + 12, w: r.w, h: r.h }; }
 function rbConFpsPos(){ var f = rbConFps(); return { x: f.x, y: f.y + f.h + 12, w: f.w, h: f.h }; }
@@ -13512,10 +13530,12 @@ function rbConStep(_i,_o){
     var rs = rbConRes(), overRS = (mx >= rs.x && mx <= rs.x + rs.w && my >= rs.y && my <= rs.y + rs.h);
     var fp = rbConFps(), overFP = (mx >= fp.x && mx <= fp.x + fp.w && my >= fp.y && my <= fp.y + fp.h);
     var fq = rbConFpsPos(), overFQ = (mx >= fq.x && mx <= fq.x + fq.w && my >= fq.y && my <= fq.y + fq.h);
-    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = over ? "back" : (overCC ? "cc" : (overSG ? "sg" : (overRS ? "res" : (overFP ? "fps" : (overFQ ? "fpspos" : ""))))); }
+    var pu = rbConPunt(), overPU = (mx >= pu.x && mx <= pu.x + pu.w && my >= pu.y && my <= pu.y + pu.h);
+    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = over ? "back" : (overPU ? "punt" : (overCC ? "cc" : (overSG ? "sg" : (overRS ? "res" : (overFP ? "fps" : (overFQ ? "fpspos" : "")))))); }
     if (yyGetBool(mouse_check_button_released(1))) {
         var dn = rbCon.downId; rbCon.downId = "";
         if (over && dn === "back") { rbBjSound(_i,_o); rbConClose(); return; }
+        if (overPU && dn === "punt") { rbBjSound(_i,_o); rbPuntReturnToggle(_i,_o); return; }
         if (overCC && dn === "cc") { rbBjSound(_i,_o); rbConAddCCs(_i,_o); return; }
         if (overSG && dn === "sg") { rbBjSound(_i,_o); rbConStegallGet(_i,_o); return; }
         if (overRS && dn === "res") { rbBjSound(_i,_o); rbResCycle(); return; }
@@ -13531,15 +13551,15 @@ function rbConBtnDraw(_i, rect, id, label, leftLabel){
     var tx = rect.x + Math.floor(rect.w / 2) + 1, ty = rect.y + Math.floor(rect.h / 2) - 1;
     draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
     if (!pr) {
-        draw_sprite(_i, 126, 0, rect.x, rect.y);
-        draw_sprite_ext(_i, 126, 2, rect.x, rect.y, 1, 1, 0, global.gmlc_background, 1);
+        draw_sprite(_i, 196, 0, rect.x, rect.y);
+        draw_sprite_ext(_i, 196, 2, rect.x, rect.y, 1, 1, 0, global.gmlc_background, 1);
     } else {
-        draw_sprite(_i, 126, 1, rect.x, rect.y);
-        draw_sprite_ext(_i, 126, 2, rect.x - 2, rect.y + 2, 1, 1, 0, global.gmlc_background, 1);
+        draw_sprite(_i, 196, 1, rect.x, rect.y);
+        draw_sprite_ext(_i, 196, 2, rect.x - 2, rect.y + 2, 1, 1, 0, global.gmlc_background, 1);
         tx -= 2; ty += 2;
     }
     rbBjT(tx, ty, label, 1, 16777215, 1);
-    rbBjT(rect.x - 3, rect.y + Math.floor(rect.h / 2), leftLabel, 2, 16777215, 1);
+    rbBjT(rect.x - 3, rect.y + Math.floor(rect.h / 2), leftLabel, 2, 16777215, 0.75);
 }
 function rbConDraw(_i,_o){
     if (!rbCon) return;
@@ -13581,48 +13601,49 @@ function rbConDraw(_i,_o){
         var tx = c.x + Math.floor(c.w / 2) + 1, ty = c.y + Math.floor(c.h / 2) - 1;
         draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
         if (!prC) {
-            draw_sprite(_i, 126, 0, c.x, c.y);
-            draw_sprite_ext(_i, 126, 2, c.x, c.y, 1, 1, 0, global.gmlc_background, 1);
+            draw_sprite(_i, 196, 0, c.x, c.y);
+            draw_sprite_ext(_i, 196, 2, c.x, c.y, 1, 1, 0, global.gmlc_background, 1);
         } else {
-            draw_sprite(_i, 126, 1, c.x, c.y);
-            draw_sprite_ext(_i, 126, 2, c.x - 2, c.y + 2, 1, 1, 0, global.gmlc_background, 1);
+            draw_sprite(_i, 196, 1, c.x, c.y);
+            draw_sprite_ext(_i, 196, 2, c.x - 2, c.y + 2, 1, 1, 0, global.gmlc_background, 1);
             tx -= 2; ty += 2;
         }
         rbBjT(tx, ty, "ENTER CCS", 1, 16777215, 1);
-        rbBjT(c.x - 3, c.y + Math.floor(c.h / 2) - 6, "COACH", 2, 16777215, 1);
-        rbBjT(c.x - 3, c.y + Math.floor(c.h / 2) + 8, "CREDITS", 2, 16777215, 1);
+        rbBjT(c.x - 3, c.y + Math.floor(c.h / 2) - 6, "COACH", 2, 16777215, 0.75);
+        rbBjT(c.x - 3, c.y + Math.floor(c.h / 2) + 8, "CREDITS", 2, 16777215, 0.75);
         // J. STEGALL control, under the coach credits button
         var sg = rbConSG(), overSGd = (mx >= sg.x && mx <= sg.x + sg.w && my >= sg.y && my <= sg.y + sg.h);
         var prSG = overSGd && yyGetBool(mouse_check_button(1)) && rbCon.downId === "sg";
         var sgx = sg.x + Math.floor(sg.w / 2) + 1, sgy = sg.y + Math.floor(sg.h / 2) - 1;
         draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
         if (!prSG) {
-            draw_sprite(_i, 126, 0, sg.x, sg.y);
-            draw_sprite_ext(_i, 126, 2, sg.x, sg.y, 1, 1, 0, global.gmlc_background, 1);
+            draw_sprite(_i, 196, 0, sg.x, sg.y);
+            draw_sprite_ext(_i, 196, 2, sg.x, sg.y, 1, 1, 0, global.gmlc_background, 1);
         } else {
-            draw_sprite(_i, 126, 1, sg.x, sg.y);
-            draw_sprite_ext(_i, 126, 2, sg.x - 2, sg.y + 2, 1, 1, 0, global.gmlc_background, 1);
+            draw_sprite(_i, 196, 1, sg.x, sg.y);
+            draw_sprite_ext(_i, 196, 2, sg.x - 2, sg.y + 2, 1, 1, 0, global.gmlc_background, 1);
             sgx -= 2; sgy += 2;
         }
         rbBjT(sgx, sgy, "GET", 1, 16777215, 1);
-        rbBjT(sg.x - 3, sg.y + Math.floor(sg.h / 2), "J. STEGALL", 2, 16777215, 1);
+        rbBjT(sg.x - 3, sg.y + Math.floor(sg.h / 2), "J. STEGALL", 2, 16777215, 0.75);
         // RENDER control (see rbResCycle): shows the current scale
         var rs = rbConRes(), overRSd = (mx >= rs.x && mx <= rs.x + rs.w && my >= rs.y && my <= rs.y + rs.h);
         var prRS = overRSd && yyGetBool(mouse_check_button(1)) && rbCon.downId === "res";
         var rsx = rs.x + Math.floor(rs.w / 2) + 1, rsy = rs.y + Math.floor(rs.h / 2) - 1;
         draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
         if (!prRS) {
-            draw_sprite(_i, 126, 0, rs.x, rs.y);
-            draw_sprite_ext(_i, 126, 2, rs.x, rs.y, 1, 1, 0, global.gmlc_background, 1);
+            draw_sprite(_i, 196, 0, rs.x, rs.y);
+            draw_sprite_ext(_i, 196, 2, rs.x, rs.y, 1, 1, 0, global.gmlc_background, 1);
         } else {
-            draw_sprite(_i, 126, 1, rs.x, rs.y);
-            draw_sprite_ext(_i, 126, 2, rs.x - 2, rs.y + 2, 1, 1, 0, global.gmlc_background, 1);
+            draw_sprite(_i, 196, 1, rs.x, rs.y);
+            draw_sprite_ext(_i, 196, 2, rs.x - 2, rs.y + 2, 1, 1, 0, global.gmlc_background, 1);
             rsx -= 2; rsy += 2;
         }
         rbBjT(rsx, rsy, rbResLabel(), 1, 16777215, 1);
-        rbBjT(rs.x - 3, rs.y + Math.floor(rs.h / 2), "RENDER", 2, 16777215, 1);
+        rbBjT(rs.x - 3, rs.y + Math.floor(rs.h / 2), "RENDER", 2, 16777215, 0.75);
         rbConBtnDraw(_i, rbConFps(), "fps", rbFpsOn() ? "ON" : "OFF", "SHOW FPS");
         rbConBtnDraw(_i, rbConFpsPos(), "fpspos", RB_FPS_CORNERS[rbFpsPos()], "FPS POS");
+        rbConBtnDraw(_i, rbConPunt(), "punt", rbPuntReturnOn(_i,_o) ? "ON" : "OFF", "PUNT RETURN");
         draw_set_halign(0); draw_set_color(16777215); draw_set_alpha(1);
     } catch (_e) {
         try { console.error("console draw error", _e); } catch (_x) {}
@@ -13630,6 +13651,1569 @@ function rbConDraw(_i,_o){
         draw_set_halign(0); draw_set_color(16777215); draw_set_alpha(1);
     }
 }
+// ================= Live punt return (ported from punt.js into this file) =================
+// When the CPU punts to you, you take over the returner and run it back live.
+// Turned on/off by the console PUNT RETURN button (ds_map key rb_phase_punt_return, default on).
+// Live user punting is on (same toggle); online play is off by design. Skipped in practice games and QB mode.
+try {
+(function(root) {
+  if (root.__rbc27PuntReturn || typeof gml_Script_s_set_up_kickoff !== 'function') return;
+  var RBDef = {};   // stand-in for the live-defense module that does not exist in this file; every use is guarded
+  var CONT=104, MASTER=97, OFFENSE=107, DEFENSE=108;
+  var active=null, punts=0, catches=0, completed=0, userPunts=0;
+  var cpuReturnContext=null;
+  function num(v, fallback) {
+    var n=Number(v); return Number.isFinite(n)?n:fallback;
+  }
+  function clamp(n,lo,hi) {return Math.max(lo,Math.min(hi,n));}
+  function instances(handle) {
+    if (handle == null || handle === -4 || !GetWithArray) return [];
+    try {
+      var a=GetWithArray(handle);
+      return Array.isArray(a)?a:a&&typeof a==='object'?Object.keys(a).map(function(k){return a[k];}):[];
+    } catch (_) {return [];}
+  }
+  function first(handle) {return instances(handle)[0]||null;}
+  function asset(id) {return id>0xFFFFFF?(id&0xFFFFFF):id;}
+  function controller() {return first(asset(CONT));}
+  function football() {return global?first(global.gmlmaster_ball):null;}
+  function now() {return g_pBuiltIn&&g_pBuiltIn.get_current_time?
+    g_pBuiltIn.get_current_time():0;}
+  function onlineHeadToHead() {
+    return false;
+  }
+  function puntReturnSetting() {
+    // Saved by the console PUNT RETURN button (default on).
+    var m=first(asset(MASTER));
+    try {
+      if(m && m.gmlmap_options!=null && ds_map_exists(m.gmlmap_options,'rb_phase_punt_return'))
+        return !!Number(ds_map_find_value(m.gmlmap_options,'rb_phase_punt_return'));
+    } catch (_) {}
+    return true;
+  }
+  function enabled(phase) {
+    // Live user punting is offered offline, on the same PUNT RETURN console toggle.
+    if (!puntReturnSetting()) return false;
+    var m=first(asset(MASTER));
+    if (!m || m.gmlgamepractice || m.gmlqb_mode) return false;
+    return true;
+  }
+  // Exhibition live punts require exactly one human controller.
+  // -1 means both teams are controlled by people.
+  function exhibitionHasCpuOpponent() {
+    if (!global || !global.gmlexhibition) return true;
+    // Only the online bridge overrides the offline H/H punt restriction.
+    if (onlineHeadToHead()) return true;
+    var m = first(asset(MASTER));
+    return !!m && (Number(m.gmlplayerteamindex) === 0 ||
+      Number(m.gmlplayerteamindex) === 1);
+  }
+  // Preserve the sideline dead-ball transaction even when native kickoff
+  // bookkeeping clears down 99 or the kicking flag before the alarm.
+  function pendingPuntOob(cont,tx) {
+    if(!cont || !tx || cont.rbLivePunt!==tx || tx.ball!==football() ||
+       tx.phase!=='flight')return false;
+    if(tx.sidelineOob)return true;
+    var b=tx.ball;
+    if(num(b.gmlstate,0)===8 && (num(b.y,300)<132||num(b.y,300)>468)){
+      queuePuntOob(cont,tx);
+      return true;
+    }
+    return false;
+  }
+  // Native position checking normally arranges the dead-ball alarm. Since
+  // our sideline override bypasses that path, explicitly stop the ball and
+  // arm the controller's next alarm. Latch the spot before any other event
+  // can move the football, and never re-arm on subsequent position checks.
+  // Pause after an out-of-bounds punt LANDS so the player can see it (ms).
+  var OOB_HOLD_MS=1800;
+  function oobReady(tx){return !tx||!tx.oobAt||now()-tx.oobAt>=OOB_HOLD_MS;}
+  function queuePuntOob(cont,tx) {
+    if(tx.sidelineOob)return;
+    var b=tx.ball;
+    tx.sidelineOob=true;tx.oobAt=now();
+    cont.gmltap_msg='PUNTED OUT OF BOUNDS';
+    tx.sidelineX=Math.round(num(b.gmlxdead,0)||num(b.x,tx.lineX));
+    tx.sidelineY=Math.round(num(b.y,tx.hashY));
+    b.gmlstate=8;
+    b.gmlxdead=tx.sidelineX;b.gmlydead=tx.sidelineY;
+    b.gmlis_dead=true;b.gmlvelocity=0;b.gmlzvel=0;
+    cont.gmly_down=tx.sidelineY;
+    if(cont.alarm)cont.alarm[0]=1;
+  }
+  function live(cont) {
+    if(pendingPuntOob(cont,active))return true;
+    if(!active || !cont || cont.rbLivePunt!==active ||
+       num(cont.gmlstate,0)!==2 || num(cont.gmldown,0)!==99)
+      return false;
+    var possession=num(cont.gmlpossession,-1);
+    var kicking=num(cont.gmlkicking,0);
+    if(kicking===3 && possession===active.kickingTeam)return true;
+    // The native kickoff code can hand the ball to the receiving team
+    // BEFORE a punt is caught (a rolling, unfielded or touchback punt).
+    // Requiring a recorded catch here abandons the transaction and lets
+    // the native dead-ball alarm award possession a second time.
+    return !!(active.ball && (active.phase==='flight' ||
+      active.phase==='return') &&
+      possession===active.receivingTeam && (kicking===0 || kicking===3));
+  }
+  // Prevent a native callback from handing the same live punt back to the
+  // kicking team after the receiver already owns it. Normal drives and
+  // native kickoffs continue to use the original possession handler.
+  var previousPuntPossessionChange=gml_Script_s_change_possession;
+  if(typeof previousPuntPossessionChange==='function'){
+    gml_Script_s_change_possession=function(cont,other){
+      var tx=active;
+      if(tx && cont && cont.rbLivePunt===tx &&
+         (num(cont.gmldown,0)===99 || pendingPuntOob(cont,tx)) &&
+         (tx.phase==='flight'||tx.phase==='return') &&
+         num(cont.gmlpossession,-1)===tx.receivingTeam){
+        console.info('[RBC27 punt] Suppressed duplicate receiving possession handoff');
+        return;
+      }
+      return previousPuntPossessionChange.apply(this,arguments);
+    };
+    var puntPossessionScripts=JSON_game&&JSON_game.Scripts;
+    if(Array.isArray(puntPossessionScripts))
+      for(var pci=0;pci<puntPossessionScripts.length;pci++)
+        if(puntPossessionScripts[pci]===previousPuntPossessionChange)
+          puntPossessionScripts[pci]=gml_Script_s_change_possession;
+  }
+  // Player strength alone does not govern pancakes: live contact pressure
+  // also uses tackleStrengthBonus. Reduce only the PUNTING team's blockers,
+  // leaving return-team blocking, normal offense and actual tackles intact.
+  // Tackling is owned by html5game/mod/gameplay/tackling.js; this is one of
+  // its 'tackle.strength' modifiers.
+  // Resolve the real punting team's name from the game team map.
+  function puntTeamName(cont,index) {
+    var team=cont && cont.gmlteam && cont.gmlteam[index],name='';
+    try {if(team && ds_map_find_value)
+      name=ds_map_find_value(team,'name')||'';
+    } catch (_) {}
+    if(!name && cont && cont.gmlteam_name)
+      name=cont.gmlteam_name[index]||'';
+    return String(name||'Opponent').trim();
+  }
+  // Confirm only on a NEW input, never the click carried over from 4th down.
+  function puntConfirmed(tx) {
+    var pad=null;
+    try {if(RBDef && typeof RBDef.gamepad==='function')
+      pad=RBDef.gamepad();} catch (_) {}
+    if(!pad && global)pad=global.gmlgp;
+    var slot=pad?num(pad.gmlslot,-1):-1;
+    var select=global && global.gmlgp_select;
+    var heldMouse=!!(mouse_check_button && mouse_check_button(1));
+    var heldPad=!!(slot>=0 && gamepad_button_check &&
+      (gamepad_button_check(slot,32769) ||
+        (select!=null && gamepad_button_check(slot,select))));
+    var heldKey=!!(keyboard_check &&
+      (keyboard_check(13)||keyboard_check(32)));
+    if(!tx.confirmArmed) {
+      if(!heldMouse && !heldPad && !heldKey)tx.confirmArmed=true;
+      return false;
+    }
+    var click=!!(mouse_check_button_pressed && mouse_check_button_pressed(1));
+    var padConfirm=!!(slot>=0 && gamepad_button_check_pressed &&
+      (gamepad_button_check_pressed(slot,32769) ||
+        (select!=null && gamepad_button_check_pressed(slot,select))));
+    var keyConfirm=!!(keyboard_check_pressed &&
+      (keyboard_check_pressed(13)||keyboard_check_pressed(32)));
+    return click||padConfirm||keyConfirm;
+  }
+  function roleOf(map) {
+    var tag='';
+    try {tag=String(ds_map_find_value(map,'rb_depth_pos')||'').toUpperCase();}catch (_) {}
+    var pos=num(ds_map_find_value(map,'position'),0);
+    if(tag) return tag;
+    return ({1:'QB',2:'RB',3:'TE',4:'WR',5:'OL',6:'DL',
+      7:'OLB',8:'DB',9:'S',10:'K'})[pos]||'';
+  }
+  function rating(map,key) {
+    if(!map || map===-4) return 1;
+    try {
+      if(typeof gml_Script_s_get_attribute==='function')
+        return clamp(num(gml_Script_s_get_attribute(null,null,map,key),1),1,10);
+    } catch (_) {}
+    try {return clamp(num(ds_map_find_value(map,key),1),1,10);}catch(_){return 1;}
+  }
+  function eligibleMap(map) {
+    if(!map || map===-4)return false;
+    try {
+      if (num(ds_map_find_value(map,'condition'),1)<0 ||
+          ds_map_find_value(map,'backup') ||
+          ds_map_find_value(map,'rb_reserve') ||
+          ds_map_find_value(map,'redshirt'))return false;
+      if(typeof gml_Script_s_player_benched==='function' &&
+         gml_Script_s_player_benched(null,null,map))return false;
+    } catch (_) {return false;}
+    return true;
+  }
+  // Unique roster assignment for each special-teams unit.
+  function rosterScore(map,priority) {
+    var speed=rating(map,'speed'), strength=rating(map,'strength'),
+      skill=rating(map,'skill'), stamina=rating(map,'stamina');
+    var average=(speed+strength+skill+stamina)/4;
+    var metrics={speed:speed,strength:strength,skill:skill,
+      stamina:stamina,average:average,shield:strength+average,
+      rush:strength+speed};
+    return priority.map(function(key){return metrics[key]||0;});
+  }
+  // Priority values compare lexicographically; PR keeps the previous
+  // speed -> stamina -> strength -> skill selection order.
+  function bestRosterPlayer(cont,team,roles,used,priority) {
+    var roster=cont.gmlteam_roster&&cont.gmlteam_roster[team];
+    if (!roster || roster===-4 || !ds_list_size || !ds_list_find_value)
+      return null;
+    var best=null,score=null,n=0;
+    try {n=ds_list_size(roster);}catch(_){return null;}
+    for(var i=0;i<n;i++) {
+      var map;
+      try {map=ds_list_find_value(roster,i);}catch(_){continue;}
+      if(!eligibleMap(map) || (used&&used.indexOf(map)>=0) ||
+         roles.indexOf(roleOf(map))<0)continue;
+      var attrs=rosterScore(map,priority||['speed','stamina','strength','skill']);
+      var better=!best;
+      if(best)for(var k=0;k<attrs.length;k++) {
+        if(attrs[k]!==score[k]){better=attrs[k]>score[k];break;}
+      }
+      if(better){best=map;score=attrs;}
+    }
+    return best;
+  }
+  function assignRosterPlayer(cont,team,p,roles,used,priority,label) {
+    var map=bestRosterPlayer(cont,team,roles,used,priority);
+    if(map) {
+      used.push(map);
+      bindStar(p,map,label||roles[0]);
+    }
+    return map;
+  }
+  // The kick returner picked on the player profile ("kr" flag), if eligible.
+  function chosenKickReturner(cont,team) {
+    var roster=cont.gmlteam_roster&&cont.gmlteam_roster[team];
+    if(!roster||roster===-4)return null;
+    var n=0;
+    try {n=ds_list_size(roster);}catch(_){return null;}
+    for(var i=0;i<n;i++) {
+      try {
+        var map=ds_list_find_value(roster,i);
+        if(Number(ds_map_find_value(map,'kr'))===1&&eligibleMap(map))return map;
+      } catch(_) {}
+    }
+    return null;
+  }
+  function bindStar(p,map,posLabel) {
+    if(!p || !map)return;
+    p.gmlpmap=map;
+    // Native star visuals use this flag for RED CPU roster markers.
+    p.rbPuntRosterStar=true;
+    p.rbCpuRosterStar=p.rbPuntSide===(active&&active.humanKick?'return':'kick');
+    try {
+      var firstName=String(ds_map_find_value(map,'fname')||'');
+      var lastName=String(ds_map_find_value(map,'lname')||'');
+      p.gmlpos_name2=(firstName?firstName.charAt(0)+'.':'')+lastName;
+      p.gmlpos_name=p.gmlpos_name2+' ['+posLabel+']';
+    } catch (_) {}
+    var speed=rating(map,'speed'),strength=rating(map,'strength'),
+      skill=rating(map,'skill'),stamina=rating(map,'stamina');
+    p.gmlskill=skill;p.gmlstamina=stamina;
+    p.rbGameplaySpeed=speed;
+    // The native kickoff initialized appearances before our punt roster
+    // assignment; reuse the normal profile skin when one is available.
+    if(gml_Script_s_get_skin_colour_by_index &&
+       color_get_red && color_get_green && color_get_blue) {
+      try {
+        var skin=Number(ds_map_find_value(map,'skin'));
+        if(Number.isFinite(skin) && skin>=0 && skin<=2) {
+          var color=gml_Script_s_get_skin_colour_by_index(p,p,skin);
+          p.gmlcol_skin_r=color_get_red(color)/255;
+          p.gmlcol_skin_g=color_get_green(color)/255;
+          p.gmlcol_skin_b=color_get_blue(color)/255;
+        }
+      } catch (_) {}
+    }
+    if(posLabel==='PR') {
+      // Keep original returner speed and strength calibration.
+      p.gmlmy_accel=0.062+0.0058*speed;
+      p.gmlstrength=1+0.20*strength;
+    } else if(posLabel==='P') {
+      p.gmlmy_kick_skill=skill;
+      p.gmlmy_kick_power=0.065+0.001235*strength;
+    } else {
+      // Native kickoff's 12/13 positions do not use ordinary roster ratings.
+      p.gmlmy_accel=num(p.gmlmy_accel,0.085)*(0.78+0.044*speed);
+      p.gmlstrength=num(p.gmlstrength,5)*(0.73+0.052*strength);
+      if(Number.isFinite(Number(p.gmlmy_tackle_limit)))
+        p.gmlmy_tackle_limit*=0.84+0.025*skill;
+    }
+  }
+  function position(p, x, y, facing, role, isPunting) {
+    if(!p)return;
+    p.x=clamp(x,115,2485);
+    p.y=clamp(y,145,455);
+    p.hspeed=0;p.vspeed=0;p.gmljforce=0;
+    p.rbPuntRole=role;
+    p.rbPuntSide=isPunting?'kick':'return';
+    p.rbPuntPeelAt=0;p.rbPuntPeeling=false;
+    // Reused kickoff actors must not retain a previous player's label.
+    // Incomplete roster slots remain nameless generic players.
+    p.gmlpmap=-4;p.gmlpos_name2='';p.gmlpos_name='';
+    p.gmlpos_name3='';
+    p.rbPuntRosterStar=false;p.rbCpuRosterStar=false;
+    p.rbDefensiveRosterStar=false;
+    // CPU coverage actors all wear the team red marker. A player without
+    // a real profile remains generic (no fake player map/name).
+    p.rbPuntCpuMarker=isPunting?!active.humanKick:!!active.humanKick;
+    p.gmlfacing=facing;
+    p.image_xscale=facing*2;
+    p.gmlgoalline_attack=facing===1?2300:300;
+    p.gmlgoalline_defend=facing===1?300:2300;
+    p.gmlposition=role==='punter'?1:role==='returner'?14:isPunting?12:13;
+  }
+  // Native punt animation helpers; change only the live punt actors.
+  function standGunners(tx,cont) {
+    if(!tx||!tx.gunners)return;
+    tx.gunners.forEach(function(p) {
+      if(!p||p.gmldead)return;
+      if(num(p.gmlanim,-1)!==0||num(p.image_index,-1)!==0) {
+        if(gml_Script_s_set_anim)
+          try {gml_Script_s_set_anim(p,cont,0);}catch(_){}
+        p.gmlanim=0;p.image_index=0;p.image_speed=0;
+        if(gml_Script_s_spr_from_bt)
+          try {p.sprite_index=gml_Script_s_spr_from_bt(
+            p,cont,asset(0x01000025),p.gmlbody_type);}catch(_){}
+      }
+    });
+  }
+  function startPunterReach(tx,cont,t) {
+    var p=tx.punter;
+    if(!p||tx.reachStarted)return;
+    tx.reachStarted=t;
+    // Native 10: jump high with both arms reaching up for the snap.
+    if(gml_Script_s_set_anim)
+      try {gml_Script_s_set_anim(p,cont,10);}catch(_){}
+    if(num(p.gmlanim,-1)!==10) {
+      p.gmlanim=10;
+      if(gml_Script_s_spr_from_bt)
+        try {p.sprite_index=gml_Script_s_spr_from_bt(
+          p,cont,asset(0x01000037),p.gmlbody_type);}catch(_){}
+      p.image_index=0;
+    }
+    // Slow the native reaching frames as well as the vertical leap.
+    p.image_speed=0.55;
+    p.gmljforce=0;
+  }
+  function updatePunterReach(tx,cont,t) {
+    if(!tx.reachStarted||tx.reachFinished)return;
+    var p=tx.punter;
+    if(!p)return;
+    var fraction=clamp((t-tx.reachStarted)/400,0,1);
+    if(num(p.gmlanim,-1)===10)p.image_speed=0.55;
+    p.gmlz=12*Math.sin(fraction*Math.PI);
+    if(fraction>=1) {
+      p.gmlz=0;tx.reachFinished=true;
+      if(num(p.gmlanim,-1)===10&&gml_Script_s_set_anim)
+        try {gml_Script_s_set_anim(p,cont,0);}catch(_){}
+    }
+  }
+  function formation(cont,tx) {
+    var punt=instances(asset(DEFENSE)).sort(function(a,b){return num(a.gmlinum,0)-num(b.gmlinum,0);});
+    var ret=instances(asset(OFFENSE)).sort(function(a,b){return num(a.gmlinum,0)-num(b.gmlinum,0);});
+    if(punt.length!==11 || ret.length!==11)return false;
+    var d=tx.kickerDir, x=tx.lineX, y=tx.hashY;
+    var backLimit=(d===1?x-125:2475-x)/20;
+    var depth=clamp(Math.min(14,backLimit),2,14);
+    var shieldDepth=clamp(Math.min(7,depth-1.5),0.5,7);
+    // Third shield is another 2 yards back, unless the endzone is close.
+    tx.backShieldDepth=Math.max(shieldDepth+0.5,
+      Math.min(shieldDepth+2.5,depth-1));
+    tx.punterDepth=depth;
+    var ol=[-52,-26,0,26,52];
+    position(punt[0],x-d*depth*20,y,d,'punter',true);
+    for(var i=0;i<5;i++)
+      position(punt[i+1],x-d*10,y+ol[i],d,'line',true);
+    // Numbers are 7-10 actual FIELD-WIDTH yards in from the sidelines:
+    // playable width is 336px for about 53.3 yards (6.3px per yard).
+    position(punt[6],x-d*12,185,d,'gunner',true);
+    position(punt[7],x-d*12,415,d,'gunner',true);
+    position(punt[8],x-d*shieldDepth*20,y-26,d,'shield',true);
+    position(punt[9],x-d*shieldDepth*20,y+26,d,'shield',true);
+    position(punt[10],x-d*tx.backShieldDepth*20,
+      y+(y<300?26:-26),d,'back-shield',true);
+
+    var rush=[-64,-38,-12,12,38,64];
+    for(i=0;i<6;i++)position(ret[i],x+d*22,y+rush[i],-d,'rush',false);
+    position(ret[6],x+d*20,185,-d,'jam',false);
+    position(ret[7],x+d*20,415,-d,'jam',false);
+    position(ret[8],x+d*150,y-50,-d,'safety',false);
+    position(ret[9],x+d*150,y+50,-d,'safety',false);
+    position(ret[10],x+d*840,y,-d,'returner',false);
+    tx.punter=punt[0];tx.returner=ret[10];
+    tx.puntPlayers=punt;tx.returnPlayers=ret;
+    tx.gunners=[punt[6],punt[7]];
+    // Reuse the kickoff selection flow, but only offer two gunners
+    // and the central shield: the punter and the returners are AI-owned.
+    tx.choices=[punt[6],punt[7],punt[10]];
+    tx.selected=null;tx.preview=tx.choices[0];
+    tx.jammers=[ret[6],ret[7]];
+    var kickingUsed=[],receivingUsed=[];
+    var punterMap=assignRosterPlayer(cont,tx.kickingTeam,punt[0],
+      ['P'],kickingUsed,['skill','strength'],'P');
+    // Retain older/exhibition roster fallback for a missing P position.
+    if(!punterMap)punterMap=assignRosterPlayer(cont,tx.kickingTeam,punt[0],
+      ['K'],kickingUsed,['skill','strength'],'P');
+
+    // Reserve the returner BEFORE any defensive backs. A DB selected as
+    // PR must not also occupy a jammer spot.
+    // The KR the user picked on the player profile returns punts too
+    // (kickoff.js owns that pick); otherwise the fastest WR/RB/DB.
+    var chosenKr=chosenKickReturner(cont,tx.receivingTeam);
+    var returnMap=null;
+    if(chosenKr) {
+      receivingUsed.push(chosenKr);
+      bindStar(ret[10],chosenKr,'PR');
+      returnMap=chosenKr;
+    } else returnMap=assignRosterPlayer(cont,tx.receivingTeam,ret[10],
+      ['WR','RB','DB'],receivingUsed,
+      ['speed','stamina','strength','skill'],'PR');
+
+    // Five punt linemen: TE / LB / OL long snapper / LB / LB.
+    // Choose the best snapping OL by skill then strength.
+    var lineRoles=[['TE'],['OLB','MLB','LB'],['OL'],
+      ['OLB','MLB','LB'],['OLB','MLB','LB']];
+    for(i=0;i<5;i++) {
+      var priority=i===2?['skill','strength','average']:
+        i===0?['strength','average','speed']:
+        ['rush','average','strength'];
+      assignRosterPlayer(cont,tx.kickingTeam,punt[i+1],lineRoles[i],
+        kickingUsed,priority,i===2?'LS':i===0?'TE':'LB');
+    }
+    // Strongest remaining offensive/defensive linemen form the 3-man
+    // punt shield. Defensive backs play the two gunner slots.
+    for(i=8;i<=10;i++)
+      assignRosterPlayer(cont,tx.kickingTeam,punt[i],
+        ['OL','DL'],kickingUsed,
+        ['shield','strength','average','stamina'],'SH');
+    for(i=6;i<=7;i++)
+      assignRosterPlayer(cont,tx.kickingTeam,punt[i],
+        ['DB'],kickingUsed,['speed','stamina','skill'],'DB');
+
+    // Return unit: two fastest DL and four available linebackers rush,
+    // two DBs jam the gunners, and two safeties remain back.
+    for(i=0;i<2;i++)
+      assignRosterPlayer(cont,tx.receivingTeam,ret[i],
+        ['DL'],receivingUsed,['speed','stamina','strength','skill'],'DL');
+    for(i=2;i<6;i++)
+      assignRosterPlayer(cont,tx.receivingTeam,ret[i],
+        ['OLB','MLB','LB'],receivingUsed,['rush','average','speed'],'LB');
+    for(i=6;i<8;i++)
+      assignRosterPlayer(cont,tx.receivingTeam,ret[i],
+        ['DB'],receivingUsed,['speed','stamina','skill'],'DB');
+    for(i=8;i<10;i++)
+      assignRosterPlayer(cont,tx.receivingTeam,ret[i],
+        ['S'],receivingUsed,['speed','skill','stamina'],'S');
+
+    // Do this AFTER star ratings have been bound, so rostered TE/LBs
+    // cannot undo the weaker blocking of the five punt linemen.
+    for(i=1;i<=5;i++) {
+      var lineman=punt[i];
+      lineman.gmlstrength=num(lineman.gmlstrength,1)*0.225;
+      if(Number.isFinite(Number(lineman.gmlmy_tackle_limit)))
+        lineman.gmlmy_tackle_limit*=0.35;
+    }
+    // The shield's resistance was untouched by the old line-only nerf.
+    for(i=8;i<=10;i++) {
+      var shield=punt[i];
+      if(Number.isFinite(Number(shield.gmlmy_tackle_limit)))
+        shield.gmlmy_tackle_limit*=0.55;
+    }
+    tx.puntStarCount=kickingUsed.length;
+    tx.returnStarCount=receivingUsed.length;
+    tx.power=punterMap?rating(punterMap,'strength'):5;
+    tx.accuracy=punterMap?rating(punterMap,'skill'):5;
+    tx.returnSpeed=returnMap?rating(returnMap,'speed'):5;
+    standGunners(tx,cont);
+    return true;
+  }
+  // Drive direction from the player's settings: 1, -1, or 0 if not fixed.
+  function settingDrive() {
+    var m=first(asset(MASTER)), dd=0;
+    try {
+      if(m&&m.gmlmap_options!=null&&typeof ds_map_find_value==='function')
+        dd=num(ds_map_find_value(m.gmlmap_options,
+          global&&global.gmlexhibition?'exh_op_drivedir':'op_drivedir'),0);
+    } catch(_) {dd=0;}
+    return (dd===1||dd===-1)?dd:0;
+  }
+  function begin(cont,other,humanKick) {
+    if(onlineHeadToHead())return false;
+    var d=num(cont.gmldrivedir,1)===-1?-1:1;
+    // CPU punt to the user: the user's return must run in the settings
+    // direction, so the CPU kicker faces the opposite way.
+    if(!humanKick){var sd=settingDrive();if(sd)d=-sd;}
+    var spot=num(cont.gmlscrimmage,-20);
+    var y=clamp(num(cont.gmly_down,cont.gmly_scrim||300),192,408);
+    var tx={phase:'setup',humanKick:!!humanKick,
+      kickingTeam:num(cont.gmlpossession,0),
+      humanTeam:num(cont.gmlhuman_team,-1),
+      masterTeam:num((first(asset(MASTER))||{}).gmlplayerteamindex,-1),
+      receivingTeam:1-num(cont.gmlpossession,0),kickerDir:d,receiverDir:-d,
+      spot:spot,lineX:1300+spot*20*d,hashY:y,started:now(),
+      caughtAt:0,flightAt:0,landingX:0,landingY:0,returned:false,
+      confirmArmed:false};
+    cont.rbLivePunt=tx;active=tx;
+    cont.rbKickoffOutOfBoundsPending=null;
+    if(cont.alarm&&cont.alarm.length>1)cont.alarm[1]=0;
+    if(RBDef&&typeof RBDef.clearScoringTransition==='function')
+      RBDef.clearScoringTransition();
+    cont.gmldrivedir=-d; // native kickoff player roles face the RECEIVER
+    cont.gmldown=99;cont.gmlstate=2;
+    try {gml_Script_s_set_up_kickoff(cont,other);}catch(e) {
+      console.warn('[RBC27 punt] Could not set up live punt',e);
+      lastBeginFail='s_set_up_kickoff threw: '+(e&&e.message||e);
+      active=null;cont.rbLivePunt=null;
+      cont.gmldrivedir=d;cont.gmldown=4;cont.gmlscrimmage=spot;
+      return false;
+    }
+    cont.gmlkicking=3;
+    cont.gmlscrimmage=spot;
+    cont.gmlx_scrim=tx.lineX;
+    cont.gmlx_yards=tx.lineX+num(cont.gmlyards,10)*20*d;
+    cont.gmly_scrim=y;
+    if(!formation(cont,tx)) {
+      lastBeginFail='formation failed: expected 11+11 kickoff players, got '+
+        instances(asset(DEFENSE)).length+' punt / '+instances(asset(OFFENSE)).length+' return';
+      console.warn('[RBC27 punt]',lastBeginFail);
+      active=null;cont.rbLivePunt=null;
+      cont.gmldrivedir=d;cont.gmldown=4;cont.gmlkicking=0;
+      cont.gmlscrimmage=spot;
+      return false;
+    }
+    var b=football();
+    if(!b) {
+      lastBeginFail='no football instance after kickoff setup';
+      console.warn('[RBC27 punt]',lastBeginFail);
+      active=null;cont.rbLivePunt=null;
+      cont.gmldrivedir=d;cont.gmldown=4;cont.gmlkicking=0;
+      cont.gmlscrimmage=spot;
+      return false;
+    }
+    tx.ball=b;
+    b.gmlstate=0;b.gmlholder=tx.punter.id;
+    b.gmllast_touched_by=-4;b.gmlis_dead=false;
+    b.gmlheight=1;b.gmlvelocity=0;b.gmlzvel=0;b.gmlbouncecount=0;
+    b.x=tx.lineX;b.y=tx.hashY;
+    cont.gmlplaystart_time=now();
+    cont.gmlcomm_proceed=false;
+    tx.prompt=puntTeamName(cont,tx.kickingTeam)+' DECIDES TO PUNT';
+    cont.gmltap_msg=tx.prompt;
+    tx.phase=humanKick?'select':'presnap';
+    tx.inputArmed=false;tx.releaseInput=false;tx.padLatched=false;
+    tx.aimFlip=1;tx.aimY=y;tx.aimDirection=0;
+    tx.aimWidth=235+(10-clamp(tx.accuracy,1,10))*8;
+    tx.manualPower=55;
+    if(humanKick){
+      cont.gmltap_msg='SELECT A PUNT COVERAGE PLAYER';
+      userPunts++;
+    }
+    punts++;
+    console.info('[RBC27 punt] live return setup',tx.kickingTeam,'to',
+      tx.receivingTeam,'LOS',spot,'punter',tx.punter.gmlpos_name2,
+      'returner',tx.returner.gmlpos_name2);
+    return true;
+  }
+  function cancel(cont) {
+    if(cont && active && cont.rbLivePunt===active) cont.rbLivePunt=null;
+    active=null;
+  }
+  // Same three stages as manual kickoff, with the restricted punt unit.
+  function pad() {
+    if(RBDef&&typeof RBDef.gamepad==='function')
+      try {var p=RBDef.gamepad();if(p)return p;}catch(_){}
+    var p=global&&global.gmlgp;
+    return p&&num(p.gmlslot,-1)>=0?p:null;
+  }
+  function padStick(p) {
+    if(RBDef&&typeof RBDef.padStick==='function')
+      try {return RBDef.padStick(p);}catch(_){}
+    var x=num(p&&p.gmlaxisl_h,0),y=num(p&&p.gmlaxisl_v,0);
+    if(gamepad_axis_value&&p) {
+      x=num(gamepad_axis_value(p.gmlslot,32785),x);
+      y=num(gamepad_axis_value(p.gmlslot,32786),y);
+    }
+    return {x:x,y:y,mag:Math.hypot(x,y)};
+  }
+  function pressed() {
+    var p=pad(),select=global&&global.gmlgp_select;
+    return !!((mouse_check_button_pressed&&mouse_check_button_pressed(1)) ||
+      (keyboard_check_pressed&&(keyboard_check_pressed(13) ||
+       keyboard_check_pressed(32))) ||
+      (p&&gamepad_button_check_pressed&&
+       (gamepad_button_check_pressed(p.gmlslot,32769) ||
+        (select!=null&&gamepad_button_check_pressed(p.gmlslot,select)))));
+  }
+  function held() {
+    var p=pad(),select=global&&global.gmlgp_select;
+    return !!((mouse_check_button&&mouse_check_button(1)) ||
+      (keyboard_check&&(keyboard_check(13)||keyboard_check(32))) ||
+      (p&&gamepad_button_check&&
+       (gamepad_button_check(p.gmlslot,32769) ||
+        (select!=null&&gamepad_button_check(p.gmlslot,select)))));
+  }
+  function steerSelected(p,tx) {
+    if(!tx.humanKick||tx.selected!==p||p.gmldead)return;
+    var dx=0,dy=0;
+    if(keyboard_check){
+      if(keyboard_check(37)||keyboard_check(65))dx--;
+      if(keyboard_check(39)||keyboard_check(68))dx++;
+      if(keyboard_check(38)||keyboard_check(87))dy--;
+      if(keyboard_check(40)||keyboard_check(83))dy++;
+    }
+    var gp=pad(),stick=gp&&padStick(gp);
+    if(stick&&stick.mag>0.2){dx=stick.x;dy=stick.y;}
+    if(Math.hypot(dx,dy)<0.2)return;
+    drive(p,p.x+dx*100,p.y+dy*100,1.2);
+  }
+  function steerCpuReturner(p,cont,b) {
+    var ai=RBDef;
+    if(!ai||typeof ai.steerCarrier!=='function'){
+      drive(p,p.x+active.receiverDir*100,p.y,1);return;
+    }
+    if(!cpuReturnContext||Object.getPrototypeOf(cpuReturnContext)!==ai) {
+      cpuReturnContext=Object.create(ai);
+      cpuReturnContext.liveSnap=true;
+      cpuReturnContext.playing=function(){return true;};
+      cpuReturnContext.clockSituation=function(){
+        return {mode:'normal',seconds:Infinity,margin:0};
+      };
+    }
+    ai.steerCarrier.call(cpuReturnContext,p,cont,b);
+  }
+  function userInput(tx,cont,t) {
+    if(!tx.humanKick)return;
+    if(tx.phase==='flight'||tx.phase==='return') {
+      // In online games an ordinary touch/swipe is movement input. The
+      // selected coverage player must not cycle on every new swipe.
+      // Offline manual punts retain their original cycle-on-confirm behavior.
+      if(!onlineHeadToHead() && pressed()) {
+        var index=tx.choices.indexOf(tx.selected);
+        tx.selected=tx.choices[(index+1+tx.choices.length)%tx.choices.length];
+        tx.preview=tx.selected;
+      }
+      return;
+    }
+    if(tx.phase!=='select'&&tx.phase!=='direction'&&tx.phase!=='power')return;
+    if(!tx.inputArmed) {
+      if(!held())tx.inputArmed=true;
+      return;
+    }
+    if(tx.releaseInput) {
+      if(!held())tx.releaseInput=false;
+      return;
+    }
+    if(tx.phase==='select') {
+      var gp=pad(),stick=gp&&padStick(gp);
+      if(stick&&stick.mag<0.3)tx.padLatched=false;
+      else if(stick&&stick.mag>=0.55&&!tx.padLatched){
+        tx.padLatched=true;
+        var origin=tx.preview||tx.choices[0],best=null,score=-Infinity;
+        tx.choices.forEach(function(p){
+          if(p===origin)return;
+          var dx=p.x-origin.x,dy=p.y-origin.y;
+          var projected=dx*stick.x+dy*stick.y;
+          var lateral=Math.abs(dx*stick.y-dy*stick.x);
+          var s=projected-1.65*lateral-0.08*Math.hypot(dx,dy);
+          if(projected>2 && s>score){best=p;score=s;}
+        });
+        if(best)tx.preview=best;
+      }
+      if(!pressed())return;
+      var candidate=null;
+      if(mouse_check_button_pressed&&mouse_check_button_pressed(1)&&
+         g_pBuiltIn&&g_pBuiltIn.get_mouse_x) {
+        var mx=g_pBuiltIn.get_mouse_x(),my=g_pBuiltIn.get_mouse_y();
+        var closest=38;
+        tx.choices.forEach(function(p) {
+          var d=Math.hypot(p.x-mx,p.y-my);
+          if(d<closest){closest=d;candidate=p;}
+        });
+        if(!candidate)return;
+      }
+      tx.selected=candidate||tx.preview||tx.choices[0];
+      tx.phase='direction';tx.releaseInput=true;
+      cont.gmltap_msg='SELECT PUNT DIRECTION';
+      return;
+    }
+    if(tx.phase==='direction') {
+      // Use kickoff's swinging aim, here based on the punter's accuracy.
+      var speed=clamp(12.7-0.83*tx.accuracy,4.3,12);
+      tx.aimY+=tx.aimFlip*speed;
+      if(tx.aimY>tx.hashY+tx.aimWidth){
+        tx.aimY=tx.hashY+tx.aimWidth;tx.aimFlip=-1;
+      } else if(tx.aimY<tx.hashY-tx.aimWidth){
+        tx.aimY=tx.hashY-tx.aimWidth;tx.aimFlip=1;
+      }
+      var targetX=tx.punter.x+tx.kickerDir*800;
+      tx.aimDirection=Math.atan2(tx.aimY-tx.punter.y,
+        targetX-tx.punter.x)*180/Math.PI;
+      tx.ball.gmldirec=tx.aimDirection;
+      if(pressed()){
+        tx.lockedDirection=tx.aimDirection;
+        tx.phase='power';tx.releaseInput=true;tx.powerStarted=t;
+        tx.ball.gmlkickpow=0;
+        cont.gmltap_msg='SELECT PUNT POWER';
+      }
+      return;
+    }
+    if(tx.phase==='power') {
+      var oscillation=(t-tx.powerStarted)/850;
+      var fraction=((oscillation%2)+2)%2;
+      tx.ball.gmlkickpow=55*(fraction<=1?fraction:2-fraction);
+      if(pressed()) {
+        tx.manualPower=clamp(num(tx.ball.gmlkickpow,0),0,55);
+        tx.phase='snap';tx.snappedAt=t;tx.releaseInput=true;
+        cont.gmltap_msg='';choosePeelers(tx);
+      }
+    }
+  }
+  function getDirection(p,x,y) {
+    return point_direction?point_direction(p.x,p.y,x,y):
+      Math.atan2(y-p.y,x-p.x)*180/Math.PI;
+  }
+  function drive(p,x,y,force) {
+    if(!p || p.gmldead)return;
+    var distance=Math.hypot(x-p.x,y-p.y);
+    p.gmljdir=getDirection(p,x,y);
+    p.gmljforce=distance<12?0:force;
+  }
+  function nearestPlayer(p,list,limit) {
+    var closest=null,best=limit;
+    for(var i=0;i<list.length;i++) {
+      var other=list[i];
+      if(!other || other.gmldead || other===p)continue;
+      var dist=Math.hypot(other.x-p.x,other.y-p.y);
+      if(dist<best){best=dist;closest=other;}
+    }
+    return closest;
+  }
+  function protect(p,tx) {
+    var line=p.rbPuntRole==='line';
+    var threat=nearestPlayer(p,tx.returnPlayers,line?54:90);
+    if(threat)drive(p,threat.x,threat.y,line?0.40:0.70);
+    else p.gmljforce=0;
+  }
+  // Small, varying per-rusher chance to disengage and retreat to block.
+  // Outside rushers peel a little more often; maximum two per punt.
+  function choosePeelers(tx) {
+    var odds=[0.12,0.085,0.055,0.055,0.085,0.12];
+    tx.peelers=[];
+    for(var i=0;i<6;i++) {
+      var p=tx.returnPlayers[i];
+      if(!p || tx.peelers.length>=2)continue;
+      if(Math.random()<odds[i]) {
+        p.rbPuntPeelAt=tx.snappedAt+320+Math.random()*340;
+        tx.peelers.push(p);
+      }
+    }
+  }
+  function peelBack(p,tx) {
+    // Retreat at least 10.5 yards toward the returner before engaging
+    // another coverage player; otherwise the rush can resume immediately.
+    if((p.x-tx.lineX)*tx.kickerDir<210)
+      drive(p,clamp(tx.returner.x-tx.kickerDir*130,130,2470),
+        clamp(tx.returner.y+(p.y<tx.hashY?-45:45),155,445),1.12);
+    else block(p,tx);
+  }
+  function block(p,tx) {
+    var carrier=tx.ballCarrier||tx.returner;
+    var pursuer=nearestPlayer(p,tx.puntPlayers,130);
+    if(pursuer)drive(p,pursuer.x,pursuer.y,0.95);
+    else drive(p,carrier.x-tx.kickerDir*70,
+      carrier.y+(p.y<carrier.y?-30:30),1);
+  }
+  function movement(p,tx) {
+    if(!p || p.gmldead)return;
+    var role=p.rbPuntRole,b=tx.ball;
+    var carrier=tx.ballCarrier||tx.returner;
+    var snapped=['snap','hold','flight','return'].indexOf(tx.phase)>=0;
+    var kicked=tx.phase==='flight'||tx.phase==='return';
+    if(!snapped){p.gmljforce=0;return;}
+    if(p.rbPuntSide==='kick') {
+      if(role==='punter') {
+        if(kicked)drive(p,carrier.x,carrier.y,0.97);
+        else p.gmljforce=0;
+      } else if(role==='gunner') {
+        // Gunners on the PUNTING team pursue the opposing RETURNER.
+        drive(p,carrier.x,carrier.y,1.15);
+      } else if(role==='back-shield'&&!kicked) {
+        if(tx.phase==='hold')
+          drive(p,tx.lineX-tx.kickerDir*tx.backShieldDepth*20,
+            tx.hashY,0.80);
+        else p.gmljforce=0;
+      } else if(!kicked)protect(p,tx);
+      else drive(p,carrier.x,carrier.y,1.08);
+      steerSelected(p,tx);
+      return;
+    }
+    if(role==='returner' || (tx.phase==='return' && p===tx.ballCarrier)) {
+      var holder=first(b&&b.gmlholder);
+      if(tx.phase==='return' && holder!==p) {
+        // Another returning-team player may field a short punt instead.
+        block(p,tx);
+      } else if(kicked && holder!==p) {
+        drive(p,clamp(tx.landingX,140,2460),
+          clamp(tx.landingY,105,495),0.85);
+      } else if(holder===p && tx.phase==='return'){
+        // Online receiving controls come from the remote/local H2H input
+        // adapter after the native step. Never apply the host's physical
+        // keys/gamepad to the other participant's punt returner.
+        if(onlineHeadToHead()){p.gmljforce=0;return;}
+        // Native kickoff return input is applied first; WASD/arrows and
+        // the controller stick can explicitly steer the caught ball.
+        var dx=0,dy=0;
+        if(keyboard_check) {
+          if(keyboard_check(37)||keyboard_check(65))dx--;
+          if(keyboard_check(39)||keyboard_check(68))dx++;
+          if(keyboard_check(38)||keyboard_check(87))dy--;
+          if(keyboard_check(40)||keyboard_check(83))dy++;
+        }
+        var gp=RBDef&&RBDef.gamepad&&RBDef.gamepad();
+        if(gp&&RBDef.padStick){
+          var stick=RBDef.padStick(gp);
+          if(stick&&stick.mag>0.2){dx=stick.x;dy=stick.y;}
+        }
+        if(Math.hypot(dx,dy)>0.2)drive(p,p.x+dx*100,p.y+dy*100,1.1);
+        // Otherwise native ballcarrier autorun remains in control.
+      } else p.gmljforce=0;
+      return;
+    }
+    if(role==='rush') {
+      if(!p.rbPuntPeeling && p.rbPuntPeelAt &&
+         now()>=p.rbPuntPeelAt)p.rbPuntPeeling=true;
+      if(p.rbPuntPeeling)peelBack(p,tx);
+      else if(!kicked)drive(p,tx.punter.x,tx.punter.y,1.1);
+      else block(p,tx);
+    } else if(role==='jam') {
+      var idx=tx.jammers.indexOf(p);
+      var gunner=tx.gunners[idx]||tx.gunners[0];
+      if(!kicked&&now()-tx.snappedAt<300)drive(p,gunner.x,gunner.y,0.85);
+      else if(!kicked)drive(p,tx.returner.x+tx.kickerDir*110,gunner.y,1.06);
+      else block(p,tx);
+    } else if(role==='safety'){
+      if(kicked && tx.phase==='return')block(p,tx);
+      else drive(p,tx.returner.x-tx.kickerDir*85,
+        tx.returner.y+(p.gmlinum===9?-40:40),0.97);
+    }
+  }
+  function kick(cont,other,tx) {
+    var b=tx.ball,p=tx.punter,d=tx.kickerDir;
+    if(!b || !p)return;
+    var maxYards=35+(clamp(tx.power,1,10)-1)*20/9;
+    // A full power bar reaches the stat-based maximum. Even a soft punt
+    // remains within the intended 35-55 yard window measured from the LOS.
+    var yards=tx.humanKick?35+(maxYards-35)*
+      clamp(num(tx.manualPower,55)/55,0,1):maxYards;
+    tx.landingX=clamp(tx.lineX+d*yards*20,125,2475);
+    var lateral=0;
+    if(tx.humanKick&&num(tx.lockedDirection,null)!==null)
+      lateral=Math.tan(tx.lockedDirection*Math.PI/180)*
+        (tx.landingX-p.x);
+    // Preserve punt-only sideline behavior (no kickoff OOB penalty).
+    tx.landingY=clamp(tx.hashY+lateral+
+      (Math.random()*2-1)*(10-tx.accuracy)*11,105,495);
+    var dx=tx.landingX-p.x,dy=tx.landingY-p.y;
+    // ~3.7 seconds of hangtime at 60fps (formerly ~2.3s).
+    // Use the same gravity and drag to preserve the intended punt distance.
+    var z=3.3,h=1,flightUnit=0;
+    for(var i=0;i<300;i++) {
+      z-=0.03;h+=z;flightUnit+=Math.pow(0.9995,i+1);
+      if(h<=1)break;
+    }
+    var speed=Math.hypot(dx,dy)/Math.max(1,flightUnit);
+    b.x=p.x;b.y=p.y;b.gmlheight=1;b.gmlbouncecount=0;
+    b.gmlholder=p.id;
+    b.gmlkickpow=tx.humanKick?tx.manualPower:55;
+    b.gmldirec=Math.atan2(dy,dx)*180/Math.PI;
+    b.gmlvelocity=speed;b.gmlzvel=3.3;
+    if(gml_Script_s_kick_ball)
+      gml_Script_s_kick_ball(b,other);
+    // Native kickoff kick_ball adds 2.2 to loft and scales velocity;
+    // restore our stat-calibrated punt trajectory after its animation/audio.
+    b.gmlvelocity=speed;b.gmlzvel=3.3;
+    b.gmldirec=Math.atan2(dy,dx)*180/Math.PI;
+    b.gmlstate=3;b.gmlholder=-4;
+    b.gmlxthrow=b.x;b.gmlythrow=b.y;
+    tx.phase='flight';tx.flightAt=now();
+    cont.gmltap_msg='';
+  }
+  function tick() {
+    var cont=controller(),tx=active;
+    if(!live(cont) || tx.ball!==football()){
+      if(tx)cancel(cont);
+      return;
+    }
+    // Fallback for runtimes which never dispatch the scheduled alarm.
+    if(pendingPuntOob(cont,tx)){
+      if(oobReady(tx))spot(cont,null,tx);
+      return;
+    }
+    var b=tx.ball,t=now();
+    if(tx.humanKick)userInput(tx,cont,t);
+    if(tx.phase==='select'||tx.phase==='direction'||tx.phase==='power'){
+      cont.gmltap_msg=tx.phase==='select'?'SELECT A PUNT COVERAGE PLAYER':
+        tx.phase==='direction'?'SELECT PUNT DIRECTION':'SELECT PUNT POWER';
+      return;
+    }
+    if(tx.phase==='presnap') {
+      // Hold the formation and notice until a fresh click/confirm press.
+      standGunners(tx,cont);
+      cont.gmltap_msg=tx.prompt;
+      if(puntConfirmed(tx)) {
+        cont.gmltap_msg='';
+        tx.phase='snap';tx.snappedAt=t;
+        choosePeelers(tx);
+      }
+    }
+    if(tx.phase==='snap') {
+      if(!tx.reachStarted&&t-tx.snappedAt>=140)
+        startPunterReach(tx,cont,t);
+      var f=clamp((t-tx.snappedAt)/260,0,1);
+      b.x=tx.lineX+(tx.punter.x-tx.lineX)*f;
+      b.y=tx.hashY+(tx.punter.y-tx.hashY)*f;
+      if(f>=1) {
+        tx.phase='hold';tx.caughtAt=t;
+        b.gmlstate=5;b.gmlholder=tx.punter.id;
+        b.x=tx.punter.x;b.y=tx.punter.y;
+      }
+    }
+    if(tx.reachStarted&&(tx.phase==='snap'||tx.phase==='hold'))
+      updatePunterReach(tx,cont,t);
+    if(tx.phase==='hold' && tx.reachFinished && t-tx.caughtAt>=
+       300+(10-clamp(tx.accuracy,1,10))*1200/9)kick(cont,null,tx);
+    if(tx.phase==='flight' && num(b.gmlstate,0)===5) {
+      var caughtBy=first(b.gmlholder);
+      if(tx.returnPlayers.indexOf(caughtBy)>=0) {
+        tx.ballCarrier=caughtBy;
+        tx.phase='return';
+        if(!tx.returned){tx.returned=true;catches++;}
+      }
+    }
+    if(tx.phase==='return' && b.gmlis_dead) {
+      // Native ball alarm will complete the play.
+    }
+    if(tx.phase==='flight' && num(b.gmlstate,0)===3 &&
+       t-tx.flightAt>7500 && !b.gmlis_dead) {
+      // Do not let a rolling unfielded punt strand the game indefinitely.
+      b.gmlxdead=b.x;b.gmlydead=b.y;b.gmlstate=7;
+      if(cont.alarm)cont.alarm[0]=1;
+    }
+  }
+  // Offensive direction for the receiving team once a live punt is over:
+  // fixed Left/Right settings always use the setting, dynasty "Both" uses
+  // RBDefense.bothDirection for the new possession, and otherwise the
+  // direction in force before the punt (native keeps one direction for
+  // both offenses until the quarter changes).
+  function puntReceiverDrive(cont,tx) {
+    var m=first(asset(MASTER)), dd=0;
+    try {
+      if(m&&m.gmlmap_options!=null&&typeof ds_map_find_value==='function')
+        dd=num(ds_map_find_value(m.gmlmap_options,
+          global&&global.gmlexhibition?'exh_op_drivedir':'op_drivedir'),0);
+    } catch(_) {dd=0;}
+    if(dd===1||dd===-1)return dd;
+    var defense=RBDef;
+    if(defense&&typeof defense.bothEnabled==='function'&&defense.bothEnabled(cont)) {
+      var both=num(defense.bothDirection(cont),0);
+      if(both===1||both===-1)return both;
+    }
+    return tx.kickerDir;
+  }
+  function spot(cont,other,tx) {
+    var b=tx.ball;
+    var holder=first(b.gmlholder);
+    var x=num(b.gmlxdead,num(b.x,tx.lineX));
+    // gmlxdead is initialized to zero before the native first-touch marker.
+    if(x===0)x=num(b.x,tx.lineX);
+    var sideline=pendingPuntOob(cont,tx);
+    var touchdown=!sideline && num(b.gmlstate,0)===6 && holder && holder.gmloffense;
+    if(sideline){
+      x=tx.sidelineX;
+      // Clear only this completed punt's alarm before starting the replay.
+      // Otherwise the fallback could leave a second native alarm queued.
+      if(cont.alarm)cont.alarm[0]=0;
+    }
+    var touchback=!sideline && num(b.gmlstate,0)===20;
+    var target=touchback?-30:clamp((x-1300)*tx.receiverDir/20,-49,49);
+    // A native catch / untouched punt may already have transferred ownership.
+    // Only change it when the kicker still owns the ball. Keep the transaction
+    // active through the change so a reentrant callback cannot reverse it.
+    if(num(cont.gmlpossession,-1)===tx.kickingTeam &&
+       gml_Script_s_change_possession)
+      gml_Script_s_change_possession(cont,other);
+    if(num(cont.gmlpossession,-1)!==tx.receivingTeam){
+      console.warn('[RBC27 punt] Correcting dead-ball possession to receiver',
+        tx.receivingTeam);
+      cont.gmlpossession=tx.receivingTeam;
+    }
+    // Do not send an already-awarded offline user sideline punt through
+    // native replay resolution: it still sees a kickoff-style ball and can
+    // interpret the OOB again after rbLivePunt is cleared. End at the normal
+    // possession commentary boundary instead, with the same first-down
+    // fields the native sim-to-live handoff uses.
+    var directUserSideline=!touchdown && tx.humanKick && !onlineHeadToHead() &&
+      (tx.humanTeam===0||tx.humanTeam===1);
+    cancel(cont);
+    // The punt ran with drivedir flipped to the receiver-facing kickoff
+    // convention and nothing flipped it back: native only switches drive
+    // direction at quarter breaks, not on a change of possession. The next
+    // drive then went the wrong way (a Left-only game played right) until
+    // the next quarter. Restore the offensive direction explicitly.
+    cont.gmldrivedir=puntReceiverDrive(cont,tx);
+    cont.gmlkicking=0;
+    cont.gmldown=1;cont.gmlyards=10;cont.gmlscrimmage=target;
+    cont.gmly_down=clamp(sideline?tx.sidelineY:num(b.y,tx.hashY),140,460);
+    cont.gmllast_play=5;
+    completed++;
+    if(directUserSideline){
+      if(typeof gml_Script_s_destroy_match_objects==='function')
+        gml_Script_s_destroy_match_objects(cont,other);
+      var m=first(asset(MASTER));
+      if(m && (tx.masterTeam===0||tx.masterTeam===1))
+        m.gmlplayerteamindex=tx.masterTeam;
+      // Restore AFTER native cleanup/possession routines, before any new
+      // formation is created. The other team owns the ball, not the user.
+      cont.gmlhuman_team=tx.humanTeam;
+      cont.gmlpossession=tx.receivingTeam;
+      cont.gmlkicking=0;
+      cont.gmldown=1;cont.gmlyards=10;cont.gmlscrimmage=target;
+      cont.gmly_down=clamp(sideline?tx.sidelineY:num(b.y,tx.hashY),140,460);
+      cont.gmllast_play=5;
+      cont.gmlphase=0;
+      cont.gmlstate=1;
+      cont.gmlcomm_stage=2;
+      cont.gmlcomm_proceed=true;
+      cont.gmltap_msg='';
+      if(cont.alarm){
+        cont.alarm[0]=0;
+        if(cont.alarm.length>1)cont.alarm[1]=0;
+      }
+      if(global){
+        global.gmlreplay_do=false;
+        global.rbReplaySkipGrace=0;
+      }
+      var defense=RBDef;
+      if(defense){
+        if(typeof defense.clearScoringTransition==='function')
+          defense.clearScoringTransition();
+        defense.waitingForSelection=false;
+        defense.liveSnap=false;
+        defense.players=[];
+        defense.selected=null;
+      }
+      return;
+    }
+    if(touchdown && gml_Script_s_action_result) {
+      cont.gmlscored_by=tx.receivingTeam;
+      gml_Script_s_action_result(cont,other,1);
+      return;
+    }
+    if(gml_Script_s_start_replay)
+      gml_Script_s_start_replay(cont,other,0);
+  }
+
+  // Freeze players during the same three selection stages as user kickoffs.
+  // The controller step remains active to accept clicks and update the HUD.
+  var oldAwaitPunt=RBDef.awaitingSelection;
+  if(typeof oldAwaitPunt==='function')
+    RBDef.awaitingSelection=function(cont) {
+      if(active&&active.humanKick&&live(cont)&&
+         (active.phase==='select'||active.phase==='direction'||
+          active.phase==='power'))return true;
+      return oldAwaitPunt.apply(this,arguments);
+    };
+
+  var lastPuntDecision=null, lastBeginFail='';
+  var lastCpuPuntDecision=null;
+  // First reason a CPU punt to the user cannot be returned live, or ''.
+  function cpuPuntDeclineReason(cont) {
+    if(!cont)return 'no controller instance found';
+    if(active && !live(cont))cancel(cont);
+    if(active)return 'a live punt is already active (phase '+active.phase+')';
+    if(!puntReturnSetting())return 'console PUNT RETURN is OFF';
+    var m=first(asset(MASTER));
+    if(!m)return 'no master instance';
+    if(m.gmlgamepractice)return 'practice game';
+    if(m.gmlqb_mode)return 'QB mode';
+    if(num(cont.gmlkicking,0)===3)return 'a kick is already in progress';
+    if(num(cont.gmlpossession,-1)===num(cont.gmlhuman_team,-2))
+      return 'the punting team is the human team (user punts use the Punt button)';
+    if(cont.gmlcollege_overtime)return 'college overtime';
+    if(!exhibitionHasCpuOpponent())return 'exhibition without exactly one human team';
+    if(typeof gml_Script_s_simming_action==='function' &&
+       gml_Script_s_simming_action(cont,cont))return 'game is in sim-action / benched QB mode';
+    return '';
+  }
+  // First reason a user's fourth-down punt cannot run live, or '' if it can.
+  function puntDeclineReason(cont) {
+    if(!cont)return 'no controller instance found';
+    // A transaction left over from an earlier punt must not block a new one.
+    if(active && !live(cont))cancel(cont);
+    if(active)return 'a live punt is already active (phase '+active.phase+')';
+    if(!puntReturnSetting())return 'console PUNT RETURN is OFF';
+    var m=first(asset(MASTER));
+    if(!m)return 'no master instance';
+    if(m.gmlgamepractice)return 'practice game';
+    if(m.gmlqb_mode)return 'QB mode';
+    if(num(cont.gmldown,0)!==4)return 'down is '+cont.gmldown+', not 4';
+    if(num(cont.gmlkicking,0)===3)return 'a kick is already in progress';
+    if(num(cont.gmlpossession,-1)!==num(cont.gmlhuman_team,-2))
+      return 'possession '+cont.gmlpossession+' is not human team '+cont.gmlhuman_team;
+    if(cont.gmlcollege_overtime)return 'college overtime';
+    if(!exhibitionHasCpuOpponent())return 'exhibition without exactly one human team';
+    if(typeof gml_Script_s_simming_action==='function' &&
+       gml_Script_s_simming_action(cont,cont))return 'game is in sim-action / benched QB mode';
+    return '';
+  }
+  // The fourth-down punt button normally calls action_result(..., 5), which
+  // skips straight to a simulated result. Intercept the user's actual choice;
+  // do not trigger a punt just because the down changes to fourth.
+  var oldActionResult=gml_Script_s_action_result;
+  if(typeof oldActionResult==='function') {
+    gml_Script_s_action_result=function(inst,other,action) {
+      // Called from the fourth-down message button (self = the BUTTON) and from
+      // the HUD KICK button (self = the controller), so always read the
+      // controller itself for every down/possession check.
+      var cont=controller();
+      if(num(action,-1)===5) {
+        var why=puntDeclineReason(cont);
+        lastPuntDecision={at:now(),from:(inst&&inst===cont)?'controller':'other-instance',
+          reason:why||'started live punt'};
+        if(!why) {
+          var started=false;
+          try {started=begin(cont,cont,true);} catch(e) {
+            lastPuntDecision.reason='begin threw: '+(e&&e.message||e);
+            console.warn('[RBC27 punt] begin threw',e);
+          }
+          if(started){lastPuntDecision.began=true;return;}
+          if(lastPuntDecision.reason==='started live punt')
+            lastPuntDecision.reason='begin() returned false: '+(lastBeginFail||'online head-to-head');
+        }
+        console.warn('[RBC27 punt] user punt is SIMULATED because:',lastPuntDecision.reason);
+      }
+      return oldActionResult.apply(this,arguments);
+    };
+    var actionScripts=JSON_game&&JSON_game.Scripts;
+    if(Array.isArray(actionScripts))
+      for(var ai=0;ai<actionScripts.length;ai++)
+        if(actionScripts[ai]===oldActionResult)
+          actionScripts[ai]=gml_Script_s_action_result;
+  }
+  var originalDecide=RBDef.decideFourth;
+  if(typeof originalDecide==='function') {
+    RBDef.decideFourth=function(cont,other) {
+      if(!enabled('punt_return') || !cont || !this.opponent(cont) ||
+         num(cont.gmldown,0)!==4 || num(cont.gmlkicking,0)!==0 ||
+         cont.gmlcollege_overtime || !exhibitionHasCpuOpponent())
+        return originalDecide.apply(this,arguments);
+      if(!gml_Script_s_go_for_it_or_not)
+        return originalDecide.apply(this,arguments);
+      gml_Script_s_go_for_it_or_not(cont,other);
+      var choice=num(cont.gmlcomm_stage,0);
+      cont.gmlgoforit=choice===24;
+      if(choice===5 && begin(cont,other))return false;
+      if(choice===24) {
+        cont.gmlcomm_stage=3;
+        return true;
+      }
+      // Preserve the existing simulated FG or a punt if setup failed,
+      // WITHOUT calling the coach a second time and changing its choice.
+      if(gml_Script_s_destroy_match_objects)
+        gml_Script_s_destroy_match_objects(cont,other);
+      this.players=[];this.selected=null;
+      this.waitingForSelection=false;this.liveSnap=false;
+      cont.gmlstate=1;cont.gmlcomm_proceed=true;
+      return false;
+    };
+  }
+
+  // When live defense is disabled, the native commentary engine still reaches
+  // s_punt on a CPU fourth down. Intercept that path independently so users
+  // can play punt returns without enabling full live defense.
+  var oldNativePunt=gml_Script_s_punt;
+  if(typeof oldNativePunt==='function') {
+    gml_Script_s_punt=function(cont,other) {
+      // s_punt is only reached from the commentary punt stage, so reaching it
+      // already means "a punt was decided". The down counter is NOT reliable
+      // there (the simulated CPU drive does not always leave it at 4), so it
+      // is deliberately not required here.
+      var why=cpuPuntDeclineReason(cont);
+      lastCpuPuntDecision={at:now(),down:cont&&cont.gmldown,
+        possession:cont&&cont.gmlpossession,humanTeam:cont&&cont.gmlhuman_team,
+        reason:why||'started live punt return'};
+      if(!why) {
+        var started=false;
+        try {started=begin(cont,other,false);} catch(e) {
+          lastCpuPuntDecision.reason='begin threw: '+(e&&e.message||e);
+        }
+        if(started)return;
+        if(lastCpuPuntDecision.reason==='started live punt return')
+          lastCpuPuntDecision.reason='begin() returned false: '+(lastBeginFail||'online head-to-head');
+      }
+      if(num(cont&&cont.gmlpossession,-1)!==num(cont&&cont.gmlhuman_team,-2))
+        console.warn('[RBC27 punt] CPU punt to you is SIMULATED because:',lastCpuPuntDecision.reason);
+      return oldNativePunt.apply(this,arguments);
+    };
+    var nativePuntScripts=JSON_game&&JSON_game.Scripts;
+    if(Array.isArray(nativePuntScripts))
+      for(var pn=0;pn<nativePuntScripts.length;pn++)
+        if(nativePuntScripts[pn]===oldNativePunt)
+          nativePuntScripts[pn]=gml_Script_s_punt;
+  }
+
+  // The native kickoff collision handler changes possession AFTER calling
+  // receive_ball. Latch that receive before native clears its kicking flag,
+  // so a same-frame catch and tackle cannot cancel the live punt.
+  var oldReceiveBall=gml_Script_s_receive_ball;
+  if(typeof oldReceiveBall==='function') {
+    gml_Script_s_receive_ball=function(p,other) {
+      var cont=controller(),tx=active;
+      var puntCatch=!!(tx && live(cont) && tx.phase==='flight' &&
+        tx.ball===football() && tx.returnPlayers.indexOf(p)>=0);
+      var result=oldReceiveBall.apply(this,arguments);
+      if(puntCatch) {
+        tx.ballCarrier=p;
+        tx.phase='return';
+        if(!tx.returned){tx.returned=true;catches++;}
+      }
+      return result;
+    };
+    var receiveScripts=JSON_game&&JSON_game.Scripts;
+    if(Array.isArray(receiveScripts))
+      for(var script=0;script<receiveScripts.length;script++)
+        if(receiveScripts[script]===oldReceiveBall)
+          receiveScripts[script]=gml_Script_s_receive_ball;
+  }
+
+  var oldDestination=gml_Script_s_get_destination;
+  if(typeof oldDestination==='function') {
+    gml_Script_s_get_destination=function(p,other) {
+      if(!live(controller()) || !p || !p.rbPuntRole)
+        return oldDestination.apply(this,arguments);
+      if(active.returnPlayers.indexOf(p)>=0 && active.phase==='return' &&
+         active.ballCarrier===p) {
+        if(active.humanKick && onlineHeadToHead()){
+          // The offline human-punt receiver is normally a CPU. In H2H,
+          // the other human owns the returner, so don't invoke the offline
+          // CPU chase/autorun that would overwrite their movement commands.
+          p.gmljforce=0;
+          return;
+        }
+        if(active.humanKick) {
+          // Native kickoff return reads the pad unconditionally. Zero its
+          // force for the CPU carrier, then let kickoff's runner-cut AI drive.
+          var gp=pad(),previous=gp&&gp.gmlaxisl_force;
+          if(gp)gp.gmlaxisl_force=0;
+          try {oldDestination.apply(this,arguments);}
+          finally {if(gp)gp.gmlaxisl_force=previous;}
+          if(!p.gmldead)steerCpuReturner(p,controller(),active.ball);
+          return;
+        }
+        oldDestination.apply(this,arguments);
+      }
+      movement(p,active);
+    };
+  }
+  var oldHumanControl=gml_Script_s_check_human_control;
+  if(typeof oldHumanControl==='function')
+    gml_Script_s_check_human_control=function(p,other) {
+      if(live(controller())&&active.humanKick&&p&&p.rbPuntRole&&
+         p!==active.selected)return;
+      return oldHumanControl.apply(this,arguments);
+    };
+  // Defense-rework runs a second AI route after the destination callback.
+  var oldDefAim=gml_Script_s_aim_AI_defense;
+  if(typeof oldDefAim==='function') {
+    gml_Script_s_aim_AI_defense=function(p,other) {
+      if(live(controller()) && p && p.rbPuntSide==='kick'){
+        movement(p,active);return;
+      }
+      return oldDefAim.apply(this,arguments);
+    };
+    // Preserve the latest wrapper in GameMaker's cached numeric dispatch.
+    var aimScripts=JSON_game&&JSON_game.Scripts;
+    if(Array.isArray(aimScripts))
+      for(var ai=0;ai<aimScripts.length;ai++)
+        if(aimScripts[ai]===oldDefAim)
+          aimScripts[ai]=gml_Script_s_aim_AI_defense;
+  }
+  // Extend the original GameMaker star renderer through the whole punt.
+  // rbCpuRosterStar already makes a rostered CPU player's native star red
+  // and persistent; user stars need a supplement while the ball is flying.
+  function drawPuntStar(p,other) {
+    if(!live(controller()) || !p || !p.rbPuntRole ||
+       !draw_sprite_ext)return;
+    var b=active.ball,stage=num(b&&b.gmlstate,-1);
+    var cpu=!!p.rbPuntCpuMarker;
+    var hasStar=!!(p.rbPuntRosterStar && p.gmlpmap &&
+      p.gmlpmap!==-4);
+    if(!cpu && !hasStar)return;
+    var y=num(p.y,0)-num(p.gmlz,0);
+    var alpha=(Math.sin(now()/200)+1)/2;
+    if(cpu && active.phase==='presnap' && !hasStar &&
+       gml_Script_s_spr_from_bt) {
+      // Only unnamed CPU players need a presnap outline. No live trails.
+      try {
+        var spr=gml_Script_s_spr_from_bt(p,other,
+          asset(0x01000024),p.gmlbody_type);
+        if(spr!=null && spr!==-1)
+          draw_sprite_ext(p,spr,num(p.image_index,0),
+            p.x,y,num(p.image_xscale,2),num(p.image_yscale,2),
+            0,255,alpha*0.65+0.25);
+      } catch (_) {}
+    }
+    // Native draw handles every rostered CPU star, stationary ball stars,
+    // and the caught human ballcarrier. Avoid duplicate icons there.
+    var nativeStar=hasStar && (cpu || stage===0 || stage===2 ||
+      (stage===5 && b.gmlholder===p.id));
+    if(nativeStar)return;
+    // Original game overhead star asset, red for CPU/yellow for user.
+    // A missing CPU profile can still carry a red coverage-team marker;
+    // missing user profiles never receive a fabricated star.
+    draw_sprite_ext(p,asset(0x01000055),0,
+      p.x,y-num(p.sprite_height,0)-6,
+      num(p.image_xscale,2),num(p.image_yscale,2),0,
+      cpu?255:65535,alpha);
+  }
+  var oldPlayerDraw=gml_Object_obj_player_Draw_0;
+  if(typeof oldPlayerDraw==='function')
+    gml_Object_obj_player_Draw_0=function(p,other) {
+      drawPuntStar(p,other);
+      // Native draws the stationary silhouette while the snap ball is
+      // state 0. Mask only its draw state and restore immediately.
+      var tx=active,b=tx&&tx.ball;
+      if(tx&&p&&p.rbPuntRole&&tx.phase==='snap'&&
+         live(controller())&&b&&num(b.gmlstate,-1)===0) {
+        b.gmlstate=2;
+        try {return oldPlayerDraw.apply(this,arguments);}
+        finally {b.gmlstate=0;}
+      }
+      return oldPlayerDraw.apply(this,arguments);
+    };
+  // Reuse the kickoff rings, direction triangle, and native kicking power HUD.
+  var oldControllerDraw=gml_Object_obj_controller_Draw_72;
+  if(typeof oldControllerDraw==='function')
+    gml_Object_obj_controller_Draw_72=function(inst,other) {
+      var result=oldControllerDraw.apply(this,arguments),tx=active;
+      if(!tx||!tx.humanKick||!live(controller())||!draw_sprite_ext ||
+         (onlineHeadToHead() && !root.RBC27H2HGameplay.localPuntKicker))
+        return result;
+      tx.choices.forEach(function(p){
+        if(!p||p.gmldead)return;
+        var picked=p===tx.selected ||
+          (tx.phase==='select'&&p===tx.preview);
+        var color=picked&&make_color_rgb?
+          make_color_rgb(255,75,75):
+          global&&global.gmlc_routes_rb||16777215;
+        draw_sprite_ext(p,asset(0x01000050),0,p.x,p.y,
+          picked?3.05:2.75,picked?3.05:2.75,0,color,
+          tx.phase==='select'?1:picked?0.78:0.23);
+      });
+      return result;
+    };
+  // Share the offline punt aim drawing with the remote kicking player.
+  // This is the same triangle, arrow and native sprite in both modes.
+  function drawPuntGuide(tx) {
+      var b=tx.ball,p=tx.punter;
+      if(!b||!p)return;
+      // Unlike a kickoff, the snap ball begins on the line while the
+      // punter is backfield; aim from the punter's feet.
+      var x=num(p.x,tx.lineX),y=num(p.y,tx.hashY);
+      var a=(tx.phase==='power'?tx.lockedDirection:tx.aimDirection)*
+        Math.PI/180;
+      var endX=p.x+tx.kickerDir*800;
+      var upper=Math.atan2(tx.hashY-tx.aimWidth-p.y,endX-p.x);
+      var lower=Math.atan2(tx.hashY+tx.aimWidth-p.y,endX-p.x);
+      if(draw_triangle&&draw_set_colour&&make_color_rgb&&
+         draw_set_alpha&&draw_line_width) {
+        draw_set_colour(make_color_rgb(218,235,255));
+        draw_set_alpha(0.21);
+        draw_triangle(x,y,x+Math.cos(upper)*480,y+Math.sin(upper)*480,
+          x+Math.cos(lower)*480,y+Math.sin(lower)*480,false);
+        draw_set_alpha(0.45);
+        draw_line_width(x,y,x+Math.cos(upper)*480,
+          y+Math.sin(upper)*480,2);
+        draw_line_width(x,y,x+Math.cos(lower)*480,
+          y+Math.sin(lower)*480,2);
+      }
+      if(draw_line_width&&draw_set_colour&&draw_set_alpha) {
+        draw_set_colour(16777215);draw_set_alpha(0.9);
+        draw_line_width(x,y,x+Math.cos(a)*310,y+Math.sin(a)*310,4);
+        if(draw_sprite_ext)
+          draw_sprite_ext(b,asset(0x0100004d),0,
+            x+Math.cos(a)*310,y+Math.sin(a)*310,0.93,0.93,-a*180/Math.PI,
+            16777215,0.95);
+        draw_set_alpha(1);
+      }
+  }
+  var oldPuntMetaDraw=gml_Object_obj_metaball_Draw_0;
+  if(typeof oldPuntMetaDraw==='function')
+    gml_Object_obj_metaball_Draw_0=function(inst,other) {
+      var tx=active,preKick=!!(tx&&live(controller())&&
+        tx.phase!=='flight'&&tx.phase!=='return');
+      var result;
+      if(!preKick)result=oldPuntMetaDraw.apply(this,arguments);
+      if(preKick&&tx.humanKick&&
+         (tx.phase==='direction'||tx.phase==='power')&&
+         (!onlineHeadToHead() || root.RBC27H2HGameplay.localPuntKicker))
+        drawPuntGuide(tx);
+      return result;
+    };
+  root.RBC27PuntGuide=function(ui) {
+    if(!ui || !ui.punter || !football() ||
+       (ui.phase!=='direction'&&ui.phase!=='power'))return;
+    drawPuntGuide(Object.assign({ball:football()},ui));
+  };
+  var oldCpuAutoPunt=gml_Script_s_cpu_is_kicking_off;
+  if(typeof oldCpuAutoPunt==='function') {
+    gml_Script_s_cpu_is_kicking_off=function(inst,other) {
+      if(active&&active.humanKick&&live(controller())&&
+         active.phase==='power')return false;
+      return oldCpuAutoPunt.apply(this,arguments);
+    };
+    if(JSON_game&&Array.isArray(JSON_game.Scripts))
+      for(var ki=0;ki<JSON_game.Scripts.length;ki++)
+        if(JSON_game.Scripts[ki]===oldCpuAutoPunt)
+          JSON_game.Scripts[ki]=gml_Script_s_cpu_is_kicking_off;
+  }
+  // Bypass native kickoff-only ownership/goal-line logic for an untouched
+  // punt at the sideline; the punt alarm awards the field spot, no penalty.
+  var oldPuntBallPosition=gml_Script_s_check_ball_position;
+  if(typeof oldPuntBallPosition==='function'){
+    gml_Script_s_check_ball_position=function(b,other){
+      var cont=controller(),tx=active;
+      if(pendingPuntOob(cont,tx) && b===tx.ball)return;
+      if(tx && live(cont) && tx.phase==='flight' && b===tx.ball &&
+         num(b.gmlstate,0)===3 && !b.gmlis_dead &&
+         (num(b.y,300)<132||num(b.y,300)>468)){
+        // Remember where it crossed the sideline, but let it keep flying
+        // and only award the spot once it has actually landed.
+        if(tx.crossX==null)tx.crossX=Math.round(num(b.x,tx.lineX));
+        if(num(b.gmlheight,0)<=1){b.gmlxdead=tx.crossX;queuePuntOob(cont,tx);}
+        return;
+      }
+      return oldPuntBallPosition.apply(this,arguments);
+    };
+    var positionScripts=JSON_game&&JSON_game.Scripts;
+    if(Array.isArray(positionScripts)){
+      for(var pi=0;pi<positionScripts.length;pi++)
+        if(positionScripts[pi]===oldPuntBallPosition)
+          positionScripts[pi]=gml_Script_s_check_ball_position;
+    }
+  }
+  var oldBallStep=gml_Object_obj_ball_Step_0;
+  if(typeof oldBallStep==='function')
+    gml_Object_obj_ball_Step_0=function(b,other){
+      if(live(controller()) && b===active.ball &&
+         (['select','direction','power','presnap','snap','hold']
+         .indexOf(active.phase)>=0))
+        return;
+      return oldBallStep.apply(this,arguments);
+    };
+  var oldTick=gml_Object_obj_controller_Step_0;
+  if(typeof oldTick==='function')
+    gml_Object_obj_controller_Step_0=function(inst,other) {
+      // Alarm events normally run before Step. If this sideline punt is
+      // still pending, complete it here before native live-play logic can
+      // process another kickoff or resume the dead ball.
+      var cont=controller();
+      if(inst===cont && pendingPuntOob(cont,active)){
+        if(oobReady(active))spot(cont,other,active);
+        return;
+      }
+      var result=oldTick.apply(this,arguments);
+      if(active)tick();
+      return result;
+    };
+  var oldAlarm=gml_Object_obj_controller_Alarm_0;
+  if(typeof oldAlarm==='function')
+    gml_Object_obj_controller_Alarm_0=function(inst,other) {
+      if(live(controller()) && active.ball===football()) {
+        if(pendingPuntOob(controller(),active) && !oobReady(active)) {
+          var oc=controller();if(oc&&oc.alarm)oc.alarm[0]=2;
+          return;
+        }
+        spot(controller(),other,active);
+        return;
+      }
+      return oldAlarm.apply(this,arguments);
+    };
+
+  // GameMaker caches both object event pointers and numeric script pointers
+  // before GameMaker_Init; patch both in the same module as user kickoffs.
+  var objects=JSON_game&&JSON_game.GMObjects;
+  if(Array.isArray(objects))objects.forEach(function(obj){
+    if(!obj)return;
+    if(obj.pName==='obj_controller') {
+      if(typeof gml_Object_obj_controller_Step_0==='function')
+        obj.StepNormalEvent=gml_Object_obj_controller_Step_0;
+      if(typeof gml_Object_obj_controller_Draw_72==='function')
+        obj.DrawEventBegin=gml_Object_obj_controller_Draw_72;
+      if(typeof gml_Object_obj_controller_Alarm_0==='function')
+        obj.ObjAlarm0=gml_Object_obj_controller_Alarm_0;
+    }
+    if(obj.pName==='obj_metaball' &&
+       typeof gml_Object_obj_metaball_Draw_0==='function')
+      obj.DrawEvent=gml_Object_obj_metaball_Draw_0;
+    if(obj.pName==='obj_ball' &&
+       typeof gml_Object_obj_ball_Step_0==='function')
+      obj.StepNormalEvent=gml_Object_obj_ball_Step_0;
+    // Helmet-overlay.js subsequently wraps obj_player.DrawEvent;
+    // keep our original-player draw wrapper underneath that overlay.
+    if(obj.pName==='obj_player' &&
+       typeof gml_Object_obj_player_Draw_0==='function')
+      obj.DrawEvent=gml_Object_obj_player_Draw_0;
+  });
+  var scripts=JSON_game&&JSON_game.Scripts;
+  if(Array.isArray(scripts))
+    for(var si=0;si<scripts.length;si++) {
+      if(scripts[si]===oldDestination)scripts[si]=gml_Script_s_get_destination;
+      else if(scripts[si]===oldHumanControl)scripts[si]=gml_Script_s_check_human_control;
+    }
+
+  root.__rbc27PuntReturn=true;
+  root.RBC27PuntReturn={
+    version:'1.8',
+    debug:function() {
+      return {active:!!active,phase:active&&active.phase,
+        humanKick:!!(active&&active.humanKick),
+        selectedRole:active&&active.selected&&active.selected.rbPuntRole,
+        choices:active&&active.choices&&active.choices.map(
+          function(p){return p.rbPuntRole;}),
+        manualPower:active&&active.manualPower,
+        aimDirection:active&&active.lockedDirection,
+        userPunts:userPunts,
+        kickingTeam:active&&active.kickingTeam,
+        receivingTeam:active&&active.receivingTeam,
+        punter:active&&active.punter&&active.punter.gmlpos_name2,
+        returner:active&&active.returner&&active.returner.gmlpos_name2,
+        power:active&&active.power,accuracy:active&&active.accuracy,
+        lineX:active&&active.lineX,landingX:active&&active.landingX,
+        backShieldDepth:active&&active.backShieldDepth,
+        earlyBlockers:active&&active.peelers&&active.peelers.length,
+        puntStars:active&&active.puntStarCount,
+        returnStars:active&&active.returnStarCount,
+        redCpuMarkers:active&&active.puntPlayers&&active.puntPlayers.filter(
+          function(p){return !!p.rbPuntCpuMarker;}).length,
+        userStarMarkers:active&&active.returnPlayers&&active.returnPlayers.filter(
+          function(p){return !!p.rbPuntRosterStar;}).length,
+        punts:punts,catches:catches,completed:completed,
+        lastPuntDecision:lastPuntDecision,
+        lastCpuPuntDecision:lastCpuPuntDecision};
+    }
+  };
+  console.info('[RBC27 punt] live CPU punts and user returns enabled');
+})(window);
+} catch (_e) { try { console.error("[punt return] could not install", _e); } catch (_x) {} }
 // ---- Blackjack: native in-game table (drawn by the game's own GUI events, no browser dialogs) ----
 // Rules: dealer stands on all 17s, blackjack pays 3:2, double down on your first two cards.
 // Mouse/touch buttons, or keys: H hit, S stand, D double, Enter/Space deal or play again, Esc leave.
