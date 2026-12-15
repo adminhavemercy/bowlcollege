@@ -7,6 +7,38 @@ function YYASSET_REF(h){return h>=0x01000000?(h&0xffffff):(h<0x40?h:h-1);}
 // Production diagnostics are opt-in independently of live defense.
 var rb_gameplay_debug = typeof location !== "undefined" &&
   /(?:^|[?&])rbdebug=1(?:&|$)/.test(location.search);
+// User defense: top speed + acceleration boost on the defender YOU control (1 = same as a CPU defender)
+var RB_USER_DEF_SPEED = 1.00;       // your controlled defender: top speed + acceleration (1 = same as a CPU defender)
+var RB_USER_DEF_REACH = 1.50;     // your controlled defender: ball-contact size while a pass is in the air (1 = off)
+var RB_CPU_DEF_BUFF = 1.06;         // CPU defense: slight speed/acceleration buff on top of the shared defender boost (1 = off)
+var RB_USER_DEF_TEAM_SPEED = 1.00; // your AI defenders (teammates): acceleration multiplier on top of the CPU-matching boost (1 = same as CPU defense)
+var RB_CPU_OFF_SPEED = 0.92;   // CPU offense: top speed + acceleration multiplier (1 = old)
+var RB_CPU_OFF_POWER = 1.00;   // CPU offense: strength multiplier (blockers, runners, receivers)
+var RB_CPU_OFF_AIM = 0.04;     // CPU QB: extra pass accuracy
+var RB_CPU_OFF_BREAK = 1.00;   // CPU ball carriers: how hard they are to tackle (1 = old)
+var RB_CPU_QB_SCRAMBLEOUT = 0.70;   // CPU QB: chance per pass play that he may break OUTSIDE the pocket when pressured (0 = never, 1 = always)
+var RB_CPU_QB_BREAKOUT_PX = 80;     // CPU QB: a free rusher this close (px), or about to arrive, makes him leave the pocket
+var RB_CPU_WR1_SPEED = 1.07;        // CPU WR1 (best-rated WR on the field): top speed + acceleration multiplier, so he gets open more (1 = off)
+var RB_CPU_WR1_SCRAMBLE = 1.05;     // extra on top of that while his QB is scrambling outside the pocket
+var RB_CPU_WR1_DEPTH_FLOOR = 8;    // CPU QB: WR1 is scored as at least this many yards downfield (his route counts before he leaves the line)
+var RB_CPU_TOP_WR_CHANCE = 0.35;   // CPU QB: chance per snap that he may also throw to the TOP WR (highest on screen)
+var RB_CPU_WR1_READ = 25;          // CPU QB: flat points added to WR1's read score (0 = off). Raise if he still loses to the pick.
+var RB_WR1_OVERLAY = false;         // show the WR1 read readout on screen (false = hide)
+var RB_CPU_WR1_SEP_MIN = 16;       // CPU QB: WR1 may be read with this much projected separation (other receivers need 25)
+var RB_CPU_WR1_CATCH_MAX = 0.9;    // CPU QB: WR1 is only skipped for a DB right on his catch point (other receivers: any danger flag)
+var RB_CPU_STAR_FEED = 2.0;         // CPU QB: multiplier on the star-feeding bonus (WR1/WR2 rank + superstar dev trait) inside the live read (0 = off)
+var RB_CPU_WR1_COVER = 0.80;        // CPU QB: WR1's coverage penalty is multiplied by this in the live read, so being the doubled/shaded man doesn't take him off the board (1 = off)
+var RB_CPU_ARM_RANGE = 1.40;        // CPU QB: multiplier on max throw distance (1 = old; old range was 305 + arm*68 px, so a mid-arm QB topped out ~32 yds and left deep balls short of fast WRs)
+var RB_CPU_ARM_RANGE_MAX = 1100;    // CPU QB: hard cap on throw distance in px (ball physics tops out near 1146 px at max launch speed)
+var RB_CPU_LEAD_LOW = 0.92;         // CPU QB: fraction of the full receiver lead a 1-accuracy QB uses (a 10-accuracy QB uses 100%+; he also predicts routes that are still accelerating)
+var RB_CPU_BOMB_CHANCE = 0.10;      // CPU QB: chance per pass play that true bombs / go balls (past the deep cap below) are allowed at all (was 0.30)
+var RB_CPU_DEEP_CAP = 21;           // CPU QB: deepest route (yds) he will target on a normal play (was 24)
+var RB_CPU_DEEP_CAP_LONG = 26;      // same, on long-yardage downs (need > 14) (was 30)
+var RB_CPU_GO_PENALTY = 1.0;        // CPU QB: multiplier on the score penalty for 16+ and 20+ yd targets (higher = fewer go balls, 0 = no penalty)
+var RB_CPU_BULLET = 0.30;           // CPU QB: base chance of a BULLET (flat, firm) pass on a clean short/intermediate window; scales with arm, higher under pressure (0 = never)
+var RB_CPU_LOB = 0.30;              // CPU QB: base chance of a LOB (high arc, 0.52 like the native lob) over a crowded lane or on a deeper throw (0 = never)
+var RB_CPU_DOUBLE_WR = 0.10;        // CPU defense: chance per play that the deep safeties may double a receiver who already has a corner on him (0 = never, 1 = always)
+var RB_CPU_BLOCK = 0.50;   // CPU offense blocking: 1 = old behavior, 0.5 = defenders shed blocks about half as fast, lower = even stickier
 var RBDefense = {
   enabled: typeof window === "undefined" || !/(?:\?|&)defense=0(?:&|$)/.test(window.location.search),
   players: [],
@@ -37,8 +69,29 @@ var RBDefense = {
       return front[slot-1]===undefined ? -4 : front[slot-1];
     } else if (role === 7) { // linebackers: prioritize both selectable LBs
       positions=[7]; rank=({5:1,6:2,10:3,7:4,11:5,8:6,9:7})[slot]||0;
-    } else if (role === 8 || role === 9) { // CBs and safeties share DB roster
-      positions=[8,9]; rank=({8:1,9:2,11:3,7:4,10:5,5:6,6:7})[slot]||0;
+    } else if (role === 8 || role === 9) {
+      // Match by roster POSITION, not roster order: CB (8) -> outside corner
+      // slots 8 and 7; S (9) -> deep free safety (slot 11, very back) and the
+      // second safety (slot 9). A short position borrows from the other type's
+      // extras so no spot is left generic while a healthy DB sits on the bench.
+      var cbs=[], ss=[];
+      for (var di=0, dn=ds_list_size(roster); di<dn; di++) {
+        var dm=ds_list_find_value(roster,di);
+        if (!dm || dm===-4) continue;
+        var dp=Number(ds_map_find_value(dm,'position'));
+        if (dp!==8 && dp!==9) continue;
+        if (ds_map_find_value(dm,'backup') || Number(ds_map_find_value(dm,'condition'))<0 ||
+            gml_Script_s_player_benched(p,cont,dm)) continue;
+        (dp===9 ? ss : cbs).push(dm);
+      }
+      var cbPick=cbs.slice(0,2), ssPick=ss.slice(0,2);
+      var cbExtra=cbs.slice(2), ssExtra=ss.slice(2);
+      while (ssPick.length<2 && cbExtra.length) ssPick.push(cbExtra.shift());
+      while (cbPick.length<2 && ssExtra.length) cbPick.push(ssExtra.shift());
+      var dbSpot=({11:ssPick[0],9:ssPick[1],8:cbPick[0],7:cbPick[1]})[slot];
+      if (dbSpot!==undefined) return dbSpot;
+      var dbSpare=ssExtra.concat(cbExtra), spareRank=({10:0,5:1,6:2})[slot];
+      return (spareRank!==undefined && dbSpare[spareRank]!==undefined) ? dbSpare[spareRank] : -4;
     }
     if (!rank) return -4;
     // Count only eligible starters (native rules: active, not backup/benched).
@@ -161,7 +214,7 @@ var RBDefense = {
        p.gmloffense||p.gmldead||p===this.selected)return false;
     var old=this.selected;
     if(old&&old.rbManualAccelRestored) {   // give the old player his AI acceleration back
-      old.gmlmy_accel=Number(old.gmlmy_accel)*0.95/this.userSpeedBoost;
+      old.gmlmy_accel=Number(old.gmlmy_accel)/this.userSpeedBoost;
       old.rbManualAccelRestored=false;
     }
     this.selected=p;
@@ -213,12 +266,16 @@ var RBDefense = {
   severePressureTarget: null,
   qbRollout: null,
   qbRolloutPlanned: false,
+  qbScrambleOutPlanned: false,
+  qbScrambleOutUsed: false,
+  snapId: 0,
+  wr1Cache: null,
   qbReadPersonality: 0,
   lastRiskyRead: 0,
   scoredCpuTouchdown: false,
   scoredCpuTouchdownTeam: -1,
   // Ball-carrier cuts are chosen at discrete intervals, not every frame.
-  runnerScanMs: 245,
+  runnerScanMs: 400,
   passReleased: false,
   // Distinguishes catch opportunities from one CPU pass to the next.
   passSerial: 0,
@@ -364,7 +421,7 @@ var RBDefense = {
   swipeMaxForce: 1.12,
   defenderSpeedBoost: 1.15,
   // Extra speed for the defender YOU control (top speed and acceleration).
-  userSpeedBoost: 1.3,
+  userSpeedBoost: RB_USER_DEF_SPEED,
   lateralSwipeBoost: 1.20,
   validatedGoalLine: false,
   // An on-field YARD is 20 game pixels. Lower ratios mean shorter throws.
@@ -512,7 +569,7 @@ var RBDefense = {
     // Called once after native per-position skill generation, not each step.
     // Applied to both the 5 selectable players AND their AI teammates.
     var extremeCpu = cpuLike && extremeLevel;
-    var bonus = extremeCpu ? 1.28 : this.defenderSpeedBoost;
+    var bonus = extremeCpu ? 1.28 : (defendingCpu ? this.defenderSpeedBoost * RB_CPU_DEF_BUFF : (p === this.selected ? this.defenderSpeedBoost : this.defenderSpeedBoost * RB_USER_DEF_TEAM_SPEED));
     // Your AI DBs (CB/S) get extra recovery speed so they are not burned as often.
     var speedT = (Math.max(1,Math.min(10,rawSpeed))-1)/9;
     var dbBoost = defendingCpu ? 1 : Number(p.gmlposition)===8 ? rbByRating(speedT,1.06,1.21) : Number(p.gmlposition)===9 ? rbByRating(speedT,1.03,1.13) : 1;
@@ -638,12 +695,18 @@ var RBDefense = {
     if (!Number.isFinite(accel) || accel <= 0) return;
     // The pre-v1.17 defender balance applies the 0.95 native factor.
     // Undo only that factor for the selected defender, exactly once.
-    p.gmlmy_accel = accel / 0.95 * this.userSpeedBoost;
+    p.gmlmy_accel = accel * this.userSpeedBoost;
     p.rbManualAccelRestored = true;
   },
   capControlledVelocity: function (p, cont) {
     if (!p || p !== this.selected || p.gmloffense || p.gmldead ||
         this.waitingForSelection || !this.playing(cont)) return;
+    // Reach: while the ball is in the air (state 3), your controlled defender's contact size grows so he can make a play on it.
+    if (p.rbBaseColl === undefined) { var bc = Number(p.gmlcollsize); p.rbBaseColl = (isFinite(bc) && bc > 0) ? bc : 0; }
+    if (p.rbBaseColl > 0 && RB_USER_DEF_REACH !== 1) {
+      var bl = this.ball();
+      p.gmlcollsize = (bl && Number(bl.gmlstate) === 3) ? p.rbBaseColl * RB_USER_DEF_REACH : p.rbBaseColl;
+    }
     var vx = Number(p.hspeed), vy = Number(p.vspeed);
     if (!Number.isFinite(vx) || !Number.isFinite(vy)) return;
     var speed = Math.hypot(vx, vy);
@@ -697,24 +760,96 @@ var RBDefense = {
   offenseAcceleration: function (rating, role, cont) {
     var t = (Math.max(1, Math.min(10, Number(rating) || 1)) - 1) / 9;
     var bands = {runner:[0.109,0.162],receiver:[0.115,0.165],
-      qb:[0.081,0.109],blocker:[0.048,0.077],other:[0.103,0.151]};
+      qb:[0.105,0.140],blocker:[0.048,0.077],other:[0.103,0.151]};
     var band = bands[role] || bands.other;
-    return (band[0]+(band[1]-band[0])*t)*this.difficultyFactors(cont).acceleration * 0.95;
+    return (band[0]+(band[1]-band[0])*t)*this.difficultyFactors(cont).acceleration * 0.95 * RB_CPU_OFF_SPEED;
   },
   offenseSpeedCap: function (rating, role, cont) {
     // Game pixels/frame on Medium. Retain the v1.2 talent gap while
     // trimming the whole live CPU offense's pace by about five percent.
     var t = (Math.max(1, Math.min(10, Number(rating) || 1)) - 1) / 9;
     var bands = {runner:[1.60,2.32],receiver:[1.68,2.45],
-      qb:[1.22,1.65],blocker:[0.72,1.05],other:[1.60,2.15]};
+      qb:[1.50,2.05],blocker:[0.72,1.05],other:[1.60,2.15]};
     var band = bands[role] || bands.other;
-    return (band[0]+(band[1]-band[0])*t)*this.difficultyFactors(cont).speed * 0.95;
+    return (band[0]+(band[1]-band[0])*t)*this.difficultyFactors(cont).speed * 0.95 * RB_CPU_OFF_SPEED;
+  },
+  // WR1 = the best-rated receiver (position 4) on the CPU's field this snap - the same ranking targetBonus uses to feed his top target.
+  // TOP WR = the position-4 receiver highest on screen (largest y in this game). Cached per snap.
+  cpuTopWr: function(p,cont) {
+    var c=this.topWrCache;
+    if(c&&c.snap===this.snapId)return c.p===p;
+    var receivers=GetWithArray(YYASSET_REF(0x0000006c)),best=null,bestY=-Infinity;
+    for(var i=0;i<receivers.length;i++){
+      var r=receivers[i];
+      if(!r||r.gmldead||Number(r.gmlposition)!==4||!this.eligiblePassReceiver(r))continue;
+      var yy=Number(r.y);
+      if(!Number.isFinite(yy))continue;
+      if(best===null||yy>bestY){bestY=yy;best=r;}
+    }
+    this.topWrCache={snap:this.snapId,p:best};
+    return best===p;
+  },
+  // Per snap: may the QB consider the TOP WR this play?
+  topWrAllowed: function(cont) {
+    if(this.topWrRollSnap!==this.snapId){
+      this.topWrRollSnap=this.snapId;
+      this.topWrRoll=Math.random()<RB_CPU_TOP_WR_CHANCE;
+    }
+    return this.topWrRoll;
+  },
+  // Receivers on the field in depth-chart order (WR1 first). Cached per snap.
+  cpuWrOrder: function(cont) {
+    var c=this.wrOrderCache;
+    if(c&&c.snap===this.snapId)return c.list;
+    var receivers=GetWithArray(YYASSET_REF(0x0000006c));
+    var roster=rbOppRoster(null,cont);
+    if(!roster||roster===-4)roster=cont.gmlteam_roster?cont.gmlteam_roster[Number(cont.gmlpossession)]:null;
+    var order=[];
+    if(roster&&roster!==-4&&roster!==undefined){for(var k=0;k<ds_list_size(roster);k++)order.push(ds_list_find_value(roster,k));}
+    var rows=[];
+    for(var i=0;i<receivers.length;i++){
+      var r=receivers[i];
+      if(!r||r.gmldead||(Number(r.gmlposition)!==3&&Number(r.gmlposition)!==4)||!this.eligiblePassReceiver(r))continue;
+      var idx=(r.gmlpmap&&r.gmlpmap!==-4)?order.indexOf(r.gmlpmap):-1;
+      rows.push({r:r,idx:idx<0?Infinity:idx});
+    }
+    rows.sort(function(a,b){return (a.idx-b.idx)||(Number(a.r.gmlinum)-Number(b.r.gmlinum));});
+    var list=rows.map(function(o){return o.r;});
+    this.wrOrderCache={snap:this.snapId,list:list};
+    return list;
+  },
+  cpuWr1: function(p,cont) {
+    var c=this.wr1Cache;
+    if(c&&c.snap===this.snapId)return c.p===p;
+    var order=this.cpuWrOrder(cont);
+    var best=order.length?order[0]:null;
+    if(!best)return false;
+    this.wr1Cache={snap:this.snapId,p:best};
+    return best===p;
+  },
+  // WR1 is quicker out of his breaks and faster once he is open; a bit more when his QB has left the pocket and needs a target.
+  applyWr1Boost: function(p) {
+    if(!(RB_CPU_WR1_SPEED>1))return;
+    var ac,cp;
+    if(p.rbWr1Snap!==this.snapId){
+      p.rbWr1Snap=this.snapId;
+      ac=Number(p.gmlmy_accel);cp=Number(p.rbOffenseSpeedCap);
+      if(Number.isFinite(ac)&&ac>0)p.gmlmy_accel=ac*RB_CPU_WR1_SPEED;
+      if(Number.isFinite(cp)&&cp>0)p.rbOffenseSpeedCap=cp*RB_CPU_WR1_SPEED;
+    }
+    if(this.qbScrambleOutUsed&&p.rbWr1Scr!==this.snapId){
+      p.rbWr1Scr=this.snapId;
+      ac=Number(p.gmlmy_accel);cp=Number(p.rbOffenseSpeedCap);
+      if(Number.isFinite(ac)&&ac>0)p.gmlmy_accel=ac*RB_CPU_WR1_SCRAMBLE;
+      if(Number.isFinite(cp)&&cp>0)p.rbOffenseSpeedCap=cp*RB_CPU_WR1_SCRAMBLE;
+    }
   },
   capOffenseVelocity: function(p,cont) {
     if (!p || !p.gmloffense || !cont || Number(cont.gmlstate)!==2) return;
     var human=Number(cont.gmlpossession)===Number(cont.gmlhuman_team);
     if(!human && (!this.playing(cont)||!this.liveSnap))return;
     var speed = Math.hypot(Number(p.hspeed)||0,Number(p.vspeed)||0);
+    if(!human && Number(p.gmlposition)===4 && this.cpuWr1(p,cont)) this.applyWr1Boost(p);
     var cap = Number(p.rbOffenseSpeedCap);
     if(human) {
       // Only Extreme needs normalization. Human offense never inherits the
@@ -761,7 +896,7 @@ var RBDefense = {
     }
     return {
       acceleration: low + (high - low) * t,
-      strength: powLow + (powHigh - powLow) * t
+      strength: (powLow + (powHigh - powLow) * t) * RB_CPU_OFF_POWER
     };
   },
   offenseRole: function (p) {
@@ -814,30 +949,46 @@ var RBDefense = {
         var rawSpeed=Number(gml_Script_s_get_attribute(p,cont,p.gmlpmap,'speed'));
         if(!Number.isFinite(rawSpeed))rawSpeed=5;
         rawSpeed=Math.max(1,Math.min(10,rawSpeed));
-        var starSkill=Math.max(rating,this.scaledCpuSkill(rawSpeed,cont));
-        var starBonus=1.035 + 0.008*rawSpeed; // 4.3%-11.5% on top
+        var starSkill=0.2*rating+0.8*this.scaledCpuSkill(rawSpeed,cont);   // his OWN rating drives him
+        var starBonus=1.0 + 0.008*rawSpeed;
         p.gmlmy_accel=Math.max(
-          this.offenseAcceleration(rating,role,cont),
-          this.offenseAcceleration(starSkill,role,cont))*starBonus;
+          this.offenseAcceleration(starSkill,role,cont),
+          0)*starBonus;
         p.rbOffenseSpeedCap=Math.max(
-          this.offenseSpeedCap(rating,role,cont),
-          this.offenseSpeedCap(starSkill,role,cont))*starBonus;
+          this.offenseSpeedCap(starSkill,role,cont),
+          0)*starBonus;
       } else {
         // Outside Extreme, retain the existing position/attribute scaling.
         p.gmlmy_accel=this.offenseAcceleration(speed,role,cont);
         p.rbOffenseSpeedCap=this.offenseSpeedCap(speed,role,cont);
+      }
+      // Superstar / X Factor CPU players are quicker than their raw speed rating alone.
+      var ssT = rbSsTier(p.gmlpmap);
+      if (ssT > 0) {
+        p.gmlmy_accel = Number(p.gmlmy_accel) * RB_SS_SPEED[ssT];
+        p.rbOffenseSpeedCap = Number(p.rbOffenseSpeedCap) * RB_SS_SPEED[ssT];
       }
       // Real CPU stars previously bypassed contact-resistance reductions
       // on Easy and Medium. Apply a one-time reduction on EVERY difficulty.
       if (role==='runner'||role==='receiver'||role==='qb') {
         var nativeLimit=Number(p.gmlmy_tackle_limit);
         if(Number.isFinite(nativeLimit)&&nativeLimit>0) {
-          var scale=role==='runner'?0.80:(role==='receiver'?0.56:0.61);
+          var scale=(role==='runner'?0.80:(role==='receiver'?0.56:0.61))*RB_CPU_OFF_BREAK;
           p.gmlmy_tackle_limit=role==='receiver' ?
             Math.max(1.7,Math.min(6.0,nativeLimit*scale)) :
             Math.max(4,nativeLimit*scale);
         }
         this.limitCpuStiffArms(p,role,speed);
+        // Superstar / X Factor: much harder to bring down, plus a stiff arm and hurdle.
+        if (ssT > 0 && !p.rbSsDone) {
+          p.rbSsDone = true;
+          var ssLimit = Number(p.gmlmy_tackle_limit);
+          if (Number.isFinite(ssLimit) && ssLimit > 0) p.gmlmy_tackle_limit = ssLimit * RB_SS_TACKLE[ssT];
+          var ssStr = Number(p.gmlstrength);
+          if (Number.isFinite(ssStr) && ssStr > 0) p.gmlstrength = ssStr * RB_SS_POWER[ssT];
+          if (ssT >= 2 && role !== 'qb') { p.gmlstiff_arm = Math.max(1, Number(p.gmlstiff_arm) || 0); }
+          if (ssT >= 2 && role === 'runner') { p.gmljumps = Math.max(1, Number(p.gmljumps) || 0); }
+        }
       }
       return;
     }
@@ -886,9 +1037,10 @@ var RBDefense = {
       this.limitCpuStiffArms(p,role,rating);
     }
   },
+  rbAttr: function(p,cont,name,fb){var v=NaN;try{if(p&&p.gmlpmap&&p.gmlpmap!==-4)v=Number(gml_Script_s_get_attribute(p,cont,p.gmlpmap,name));}catch(_e){}return Number.isFinite(v)?Math.max(1,Math.min(10,v)):fb;},
   passAccuracyTarget: function (rating) {
     var r = Math.max(1,Math.min(10,Number(rating)||1));
-    return 0.59 + (r - 1)*(0.29/9); // 59% .. 88% clean throw placement
+    return 0.50 + (r - 1)*(0.45/9); // 59% .. 88% clean throw placement
   },
   inaccurateAim: function(qb,receiver,tx,ty,rating) {
     var dx=tx-qb.x,dy=ty-qb.y,norm=Math.max(1,Math.hypot(dx,dy));
@@ -939,6 +1091,30 @@ var RBDefense = {
       else hi=mid;
     }
     return (lo+hi)/2;
+  },
+  // Native passes come in three flavours: normal (arc .35), BULLET (flat, firm, can be caught lower) and LOB (arc .52).
+  // The CPU used to only ever pick between .35 and .59 arcs (no bullets, lobs only as a blocked-lane fallback).
+  // Chosen once per snap per target so it cannot flicker frame to frame.
+  choosePassType: function (qb,cont,target,read,dist,pressure) {
+    var c=this.passTypeCache;
+    if(c&&c.snap===this.snapId&&c.target===target)return c.type;
+    var arm=this.qbArmTalent(qb,cont),t=Math.max(0,Math.min(1,(arm-1)/9));
+    var type='normal';
+    var clean=!!read&&!read.dangerous&&read.laneClear>=40&&read.projectedSeparation>=34&&read.coverageRisk<28;
+    // Bullet: a firm throw into a short/intermediate window. Stronger arms throw it more, a closing rush forces it.
+    if(RB_CPU_BULLET>0&&clean&&dist>=120&&dist<=440){
+      var pb=RB_CPU_BULLET*(0.5+0.8*t)+(pressure<55?0.20:0);
+      if(Math.random()<pb)type='bullet';
+    }
+    // Lob: float it over a crowded lane or a trailing DB, or loft a deeper ball. Not with a rusher on him, and kept
+    // inside ~30 yds because the arc hangs about 140 frames.
+    if(type==='normal'&&RB_CPU_LOB>0&&pressure>=40&&dist>=180&&dist<=600&&read){
+      var crowded=read.laneClear<70||read.separation<40;
+      var pl=RB_CPU_LOB*((crowded?1.0:0.35)+(dist>420?0.5:0));
+      if(Math.random()<pl)type='lob';
+    }
+    this.passTypeCache={snap:this.snapId,target:target,type:type};
+    return type;
   },
   passArcRatio: function (qb,cont,distance,read) {
     // Lobs clear underneath coverage; flat throws are for short/quick plays.
@@ -1041,11 +1217,8 @@ var RBDefense = {
     // an additional offensive lineman. Only TEs with a real receiving route
     // are eligible for a CPU pass.
     if (pos === 2) return slot === 2;
-    if (pos === 3) return (slot === 8 || slot === 9) &&
-      typeof p.gmlmy_route_name === 'string' &&
-      p.gmlmy_route_name.length > 0 &&
-      p.gmlmy_route_name.indexOf('block') === -1;
-    if (pos === 4) return slot === 10 || slot === 11;
+    if (pos === 3) return slot === 8 || slot === 9;
+    if (pos === 4) return slot >= 8 && slot <= 11;   // WRs: inside (slots 8-9) and outside (10-11)
     return false;
   },
   // An interception/fumble return attacks the opposite goal line from the
@@ -1454,6 +1627,9 @@ var RBDefense = {
     this.severePressureTarget = null;
     this.qbRollout = null;
     this.qbRolloutPlanned=false;
+    this.qbScrambleOutPlanned=false;
+    this.qbScrambleOutUsed=false;
+    this.wr1Cache=null;
     this.qbPocketMoves=0;
     this.qbMoveCooldown=0;
     this.qbMovingUntil=0;
@@ -1541,7 +1717,7 @@ var RBDefense = {
     this.qbRollout = null;
     // Most pressured passing downs may feature a drop, slide or rollout.
     // This is not a QB scramble; the passer keeps scanning downfield.
-    this.qbRolloutPlanned = this.playType==='pass' && Math.random()<0.83;this.rbHeldPlay=null;
+    this.qbRolloutPlanned = this.playType==='pass' && Math.random()<0.83;this.qbScrambleOutPlanned=this.playType==='pass' && Math.random()<RB_CPU_QB_SCRAMBLEOUT;this.qbScrambleOutUsed=false;this.snapId=(Number(this.snapId)||0)+1;this.wr1Cache=null;this.passTypeCache=null;try{var rbB0=this.ball();if(rbB0){rbB0.gmlbullet_throw=false;rbB0.rbLob=false;}}catch(_e){}this.rbHeldPlay=null;this.qbDesignedRoll=Math.random()<0.4;this.qbDeepOk=Math.random()<RB_CPU_BOMB_CHANCE;
     this.qbPocketMoves=0;
     this.qbMoveCooldown=0;
     this.qbMovingUntil=0;
@@ -1564,7 +1740,7 @@ var RBDefense = {
       // The first read should be available before pass rushers reach the QB.
       // Strong passers identify a deep route quickly, rather than standing
       // still for 2+ seconds to let it become wide open.
-      this.passDelay = 540 + (10 - rating) * 18 + Math.random() * 190;
+      this.passDelay = 430 + (10 - rating) * 14 + Math.random() * 140;
       var qbs = GetWithArray(ball.gmlholder);
       if (qbs.length && qbs[0]) {
         var qb = qbs[0];
@@ -1590,7 +1766,7 @@ var RBDefense = {
   qbMaxPassPixels: function(qb,cont) {
     // 18 to 43 yards according to arm talent; pressure shortens the window
     // during the release decision, not the underlying physics.
-    return 305+this.qbArmTalent(qb,cont)*68;
+    return Math.min(RB_CPU_ARM_RANGE_MAX,(305+this.qbArmTalent(qb,cont)*68)*RB_CPU_ARM_RANGE);
   },
   // QB coverage read: compare current separation AND the likely catch point.
   // The old calculation capped air travel at 32 frames even on a 40-yard
@@ -1599,12 +1775,13 @@ var RBDefense = {
   // This is a cheap snapshot for every-frame reads; the launch is checked
   // again against the actual solved ball flight below.
   receiverRead: function(player,defenders,qb,cont) {
+    this.rbReadWhy="not eligible";
     if(!this.eligiblePassReceiver(player))return null;
     var dir=this.attackDirection(cont,qb);
     var dx=Number(player.x)-Number(qb.x),dy=Number(player.y)-Number(qb.y);
-    if(dx*dir<18)return null;
+    if(dx*dir<18){this.rbReadWhy="not downfield (dx*dir="+Math.round(dx*dir)+")";return null;}
     var dist=Math.hypot(dx,dy);
-    if(!Number.isFinite(dist)||dist<30||dist>this.qbMaxPassPixels(qb,cont))return null;
+    if(!Number.isFinite(dist)||dist<30||dist>this.qbMaxPassPixels(qb,cont)){this.rbReadWhy="out of throw range (dist="+Math.round(dist)+", max="+Math.round(this.qbMaxPassPixels(qb,cont))+")";return null;}
     var pvx=Number(player.hspeed)||0,pvy=Number(player.vspeed)||0;
     var cap=Number(player.rbOffenseSpeedCap);
     if(!Number.isFinite(cap)||cap<=0)cap=2.3;
@@ -1618,6 +1795,9 @@ var RBDefense = {
     var ry=Number(player.y)+pvy*flightFrames*.81;
     rx=Math.max(165,Math.min(2435,rx));
     ry=Math.max(155,Math.min(445,ry));
+    // Judge range on where the receiver WILL be, not where he is: a WR running away from the QB used to pass this
+    // check, then the throw got clipped to max range and the ball died well short of him.
+    if(Math.hypot(rx-qb.x,ry-qb.y)>this.qbMaxPassPixels(qb,cont)){this.rbReadWhy="landing spot out of throw range";return null;}
     var separation=250,projectedSeparation=250,laneClear=250;
     var frontThreat=0,catchThreat=0,interceptRisk=0;
     var aimX=rx-qb.x,aimY=ry-qb.y;
@@ -1663,12 +1843,14 @@ var RBDefense = {
     // Stop rewarding a receiver who is briefly open NOW but headed
     // toward a DB at the actual catch point (or into an underneath lane).
     var frontBlocked=frontThreat>.42 && projectedSeparation<43;
-    var landingCovered=projectedSeparation<25 ||
-      (projectedSeparation<36 && separation<29);
+    var landingCovered=projectedSeparation<20 ||
+      (projectedSeparation<30 && separation<24);
     var dangerous=frontBlocked || landingCovered || catchThreat>.68;
+    // WR1 is never tagged dangerous just because a DB is near him: only a DB on his catch point or a projected separation under the WR1 minimum counts.
+    if(Number(player.gmlposition)===4&&this.cpuWr1(player,cont))dangerous=catchThreat>RB_CPU_WR1_CATCH_MAX||projectedSeparation<RB_CPU_WR1_SEP_MIN;
     var safeSeparation=dist>540?46:dist>340?39:dist>200?33:27;
     var clearNow=separation>=safeSeparation;
-    var clearLater=projectedSeparation>=34;
+    var clearLater=projectedSeparation>=28;
     var open=!dangerous && clearLater && clearNow &&
       (laneClear>=18 || projectedSeparation>=52);
     var scrim=Number(cont.gmlx_scrim);
@@ -1677,6 +1859,8 @@ var RBDefense = {
     var need=Math.max(1,Number(cont.gmlyards)||10);
     var routeVelocity=Math.max(0,pvx*dir);
     var projectedGain=routeVelocity*Math.min(45,flightFrames)*.75/20;
+    var rbDeepCap=(this.qbDeepOk||this.clockSituation(cont).mode==='hurry')?99:(need>14?RB_CPU_DEEP_CAP_LONG:RB_CPU_DEEP_CAP);   // intermediate routes (up to ~24 yds) are always live; 30% of plays also allow true bombs
+    if(depth+Math.min(6,projectedGain)>rbDeepCap){this.rbReadWhy="deep cap (depth="+Math.round(depth)+" yds, cap="+rbDeepCap+")";return null;}
     var coverageRisk=Math.min(130,
       Math.max(0,50-projectedSeparation)*1.9 +
       Math.max(0,32-separation)*.8 + frontThreat*58 + catchThreat*62);
@@ -1684,7 +1868,7 @@ var RBDefense = {
       Math.min(laneClear,80)*.10 - coverageRisk*1.75 -
       Math.max(0,dist-280)*.028+(depth>=need?7:0);
     if(Number(player.gmlposition)===2)quality-=8;
-    return {player:player,open:open,dangerous:dangerous,
+    return {player:player,open:open,dangerous:dangerous,frontBlocked:frontBlocked,landingCovered:landingCovered,
       separation:separation,currentSeparation:separation,
       projectedSeparation:projectedSeparation,safeSeparation:safeSeparation,
       frontThreat:frontThreat,catchThreat:catchThreat,coverageRisk:coverageRisk,
@@ -1703,7 +1887,7 @@ var RBDefense = {
     if (need <= 3) return Math.max(1.2, need * 0.82);
     // Allow deep concepts to develop instead of locking all long-yardage
     // situations to eight yards. Arm limits are applied per passer.
-    return Math.max(3.2, Math.min(16, need * 0.85));
+    return Math.max(3.2, Math.min(9, need * 0.7));
   },
   // Protection buys time, not automatic completions: early shallow routes are
   // still available if a pass rusher closes or the down is short. In a safe
@@ -1724,11 +1908,37 @@ var RBDefense = {
     var gain = Math.min(depth,target);
     // A vertical route with a real run-under window should win out over a
     // similarly open two-yard completion. Keep the first down relevant.
-    var downfield = 2.85*gain + 1.55*Math.min(26,Math.max(0,depth-target)) +
-      0.80*Math.min(23,depth);
+    var downfield = 2.85*gain + 0.35*Math.min(8,Math.max(0,depth-target)) -
+      2.2*Math.max(0,depth-target-7) + 0.30*Math.min(14,depth);
     var shortfall = Math.max(0,target-depth);
     var penalty = 1.45*Math.min(10,shortfall);
     return read.quality + downfield - penalty;
+  },
+  // Target preference so the CPU feeds its stars: the best-rated WR gets the biggest
+  // bump, the second best a smaller one, WRs lined up inside (slot) a little more,
+  // and the RB is a true checkdown. Ranked by rating, so it works on any rating scale.
+  targetBonus: function(player,cont,receivers) {
+    var pos=Number(player.gmlposition),bonus=RB_SS_TARGET[rbSsTier(player.gmlpmap)];   // feed the superstar
+    if(pos===2)return bonus-7;
+    if(pos===3)return bonus+2;   // TE (native: 3 = TE, 4 = WR)
+    if(pos!==4)return bonus;
+    var mine=NaN,ratings=[];
+    for(var i=0;i<receivers.length;i++){
+      var r=receivers[i];
+      if(!r||r.gmldead||Number(r.gmlposition)!==4||!r.gmlpmap||r.gmlpmap===-4)continue;
+      var v=NaN;
+      try{v=Number(gml_Script_s_get_player_rating(r,cont,r.gmlpmap));}catch(_){}
+      if(!Number.isFinite(v))continue;
+      if(r===player)mine=v;
+      ratings.push(v);
+    }
+    if(Number.isFinite(mine)){
+      ratings.sort(function(a,b){return b-a;});
+      var rank=ratings.indexOf(mine);
+      bonus+=rank===0?11:rank===1?7:rank===2?3:0;
+    }
+    if(Math.abs(Number(player.y)-300)<110)bonus+=4;   // slot / inside
+    return bonus;
   },
   chooseReceiver: function(qb,cont,elapsed,pressure) {
     var receivers=GetWithArray(YYASSET_REF(0x0000006c));
@@ -1745,7 +1955,7 @@ var RBDefense = {
       // determine the main ranking. Riskier covered receivers are handled
       // by the separate contested-pass system.
       var variance=(11-this.offenseRating(cont))*0.65;
-      var score=this.passReadScore(read,cont)+(Math.random()-0.5)*variance;
+      var score=this.passReadScore(read,cont)+this.targetBonus(read.player,cont,receivers)+(Math.random()-0.5)*variance;
       if(score>bestScore) {bestScore=score;best=read.player;}
     }
     return best;
@@ -1780,7 +1990,7 @@ var RBDefense = {
     var defenders = GetWithArray(YYASSET_REF(0x0000006d));
     var best = null, bestScore = -Infinity;
     for (var i = 0; i < receivers.length; i++) {
-      var read = this.receiverRead(receivers[i],defenders,qb,cont);
+      var read=this.receiverRead(receivers[i],defenders,qb,cont);
       if (!read || read.open || read.dangerous ||
           read.projectedSeparation<34 || read.coverageRisk>57) continue;
       if(this.cpuThrowLaneBlocked(qb,read.player,defenders))continue;
@@ -1794,7 +2004,7 @@ var RBDefense = {
       if (Number.isFinite(minDepth) && read.depth < minDepth) continue;
       if (force && (read.separation < (late ? 16 : 17) ||
                     read.laneClear < (late ? 12 : 14))) continue;
-      var score = this.passReadScore(read,cont) + Math.min(read.laneClear,70) * 0.08;
+      var score = this.passReadScore(read,cont) + Math.min(read.laneClear,70) * 0.08 + this.targetBonus(read.player,cont,receivers);
       if (score > bestScore) { bestScore = score; best = read; }
     }
     if (!best) return null;
@@ -1813,7 +2023,7 @@ var RBDefense = {
       if(!read||read.dangerous||read.projectedSeparation<35||
          read.coverageRisk>54||this.cpuThrowLaneBlocked(qb,read.player,defenders))continue;
       if(Number(read.player.gmlposition)===2)continue;
-      var score=this.passReadScore(read,cont)+Math.min(read.depth,28)*1.4;
+      var score=this.passReadScore(read,cont)+Math.min(read.depth,12)*0.3;
       if(score>bestScore){bestScore=score;best=read.player;}
     }
     return best;
@@ -1892,7 +2102,7 @@ var RBDefense = {
     var dir = Number(cont.gmldrivedir) === -1 ? -1 : 1;
     var tx = qb.x + dir * 75;
     var defenders = GetWithArray(YYASSET_REF(0x0000006d));
-    var options = qb.y < 300 ? [102,498] : [498,102];
+    var options = Math.abs(qb.y-300)<45 ? (Math.random()<0.5?[102,498]:[498,102]) : (qb.y < 300 ? [102,498] : [498,102]);
     var ty = options[0], safeArc = null;
     for(var a=0;a<options.length;a++) {
       var candidate={x:tx,y:options[a]};
@@ -1931,7 +2141,7 @@ var RBDefense = {
     if(this.passReleased||!qb||!ball)return;
     // Most of the time he gets rid of it instead of running (0.15 = runs 15% as often).
     // A blocked throwaway still has to run, so the play can't freeze.
-    if(reason!=='both throwaway lanes obstructed'&&Math.random()>=0.15){
+    if(reason!=='both throwaway lanes obstructed'&&Math.random()>=0.45){
       if(this.rbHeldPlay!==this.passSerial&&this.qbPocketThreat(qb).distance>=30){this.rbHeldPlay=this.passSerial;this.passStart+=700;return;}   // one more read first
       this.throwAway(qb,ball,cont);return;}
     this.passReleased=true;
@@ -1948,15 +2158,21 @@ var RBDefense = {
   // space while retaining possession in BALL_AIM state. No teleportation and
   // no automatic change to scrambling/rushing stats.
   maybeStartRollout: function(qb,cont,elapsed,pressure,now) {
-    if(!qb||!cont||this.passReleased||this.qbRollout||
-       elapsed<340||elapsed>2650||now<this.qbMoveCooldown||
-       this.qbPocketMoves>=2||!this.qbRolloutPlanned)return false;
+    if(!qb||!cont||this.passReleased||this.qbRollout||elapsed<220||elapsed>2650)return false;
     var threat=this.qbPocketThreat(qb);
-    var underPressure=pressure<115||threat.arrivalFrames<34;
-    if(!underPressure)return false;
+    // BREAK OUTSIDE: a QB with a free rusher on him can leave the pocket and run for the edge
+    // while still looking to throw (he stays behind the line of scrimmage; if nobody gets
+    // open the normal throwaway / scramble fallbacks take over when the run ends).
+    var breakOut=this.qbScrambleOutPlanned&&!this.qbScrambleOutUsed&&this.qbPocketMoves<3&&elapsed>=350&&
+      (pressure<RB_CPU_QB_BREAKOUT_PX||threat.arrivalFrames<30);
+    if(!breakOut){
+      if(now<this.qbMoveCooldown||this.qbPocketMoves>=2||!this.qbRolloutPlanned)return false;
+      var underPressure=pressure<170||threat.arrivalFrames<48||this.qbDesignedRoll;
+      if(!underPressure)return false;
+    }
     // Keep the QB alive long enough to evade a closing rusher, but do not
     // start a long retreat when he's already about to be tackled.
-    if(pressure<13)return false;
+    if(pressure<8)return false;
     var dir=this.attackDirection(cont,qb);
     var scrim=Number(cont.gmlx_scrim);
     if(!Number.isFinite(scrim)||scrim<300||scrim>2300)scrim=Number(qb.x)+dir*52;
@@ -1968,22 +2184,34 @@ var RBDefense = {
       if(gap<nearestDist){nearest=d;nearestDist=gap;}
     }
     var side=nearest?(Number(nearest.y)>qb.y?-1:1):(Math.random()<.5?-1:1);
-    // In rush congestion the QB can drop straight back; with edge pressure
-    // he is more likely to slip/roll to the opposite side of the pocket.
-    var candidates=[
-      {mode:'retreat',dx:-dir*56,dy:0},
-      {mode:'slide',dx:-dir*19,dy:side*57},
-      {mode:'rollout',dx:-dir*33,dy:side*87},
-      {mode:'slide',dx:-dir*20,dy:-side*50},
-      {mode:'rollout',dx:-dir*30,dy:-side*77}
-    ];
+    var candidates;
+    if(breakOut){
+      // Toward either sideline, drifting up toward (never past) the line of scrimmage.
+      var exOut=dir*Math.min(Number(qb.x)*dir+22,scrim*dir-18);
+      candidates=[side,-side].map(function(sd){
+        var eyOut=Math.max(150,Math.min(450,Number(qb.y)+sd*140));
+        return {mode:'scrambleout',dx:exOut-Number(qb.x),dy:eyOut-Number(qb.y)};
+      });
+    } else {
+      // In rush congestion the QB can drop straight back; with edge pressure
+      // he is more likely to slip/roll to the opposite side of the pocket.
+      candidates=[
+        {mode:'retreat',dx:-dir*56,dy:0},
+        {mode:'slide',dx:-dir*19,dy:side*57},
+        {mode:'rollout',dx:-dir*33,dy:side*87},
+        {mode:'slide',dx:-dir*20,dy:-side*50},
+        {mode:'rollout',dx:-dir*30,dy:-side*77}
+      ];
+    }
     var best=null,bestScore=-Infinity;
     for(var i=0;i<candidates.length;i++){
       var c=candidates[i],ex=Number(qb.x)+c.dx,ey=Number(qb.y)+c.dy;
+      var isOut=c.mode==='scrambleout';
       // Never drift past the scrimmage line with the football in throw mode,
       // retreat endlessly, or roll across the playable sidelines.
       if((ex-scrim)*dir > -14 || (scrim-ex)*dir > 155 ||
-         ey<172||ey>428||ex<325||ex>2275)continue;
+         ey<(isOut?150:172)||ey>(isOut?450:428)||ex<325||ex>2275)continue;
+      if(isOut&&Math.abs(ey-Number(qb.y))<45)continue;   // already on the edge: nowhere to run
       var nearestAtEnd=220,nearestOnPath=220;
       for(var j=0;j<rushers.length;j++){
         var opp=rushers[j];if(!opp||opp.gmldead)continue;
@@ -1995,7 +2223,7 @@ var RBDefense = {
         nearestOnPath=Math.min(nearestOnPath,Math.hypot(middleX-ox,middleY-oy));
       }
       var score=Math.min(150,nearestAtEnd)*.82+Math.min(135,nearestOnPath)*.42;
-      score-=Math.max(0,195-Math.min(ey-132,468-ey))*.19;
+      if(!isOut)score-=Math.max(0,195-Math.min(ey-132,468-ey))*.19;   // a scramble-out is SUPPOSED to reach the edge
       if(c.mode==='rollout')score+=11;
       if(c.mode==='retreat'&&pressure<51)score+=8;
       if(nearest&&((ey-Number(qb.y))*(Number(nearest.y)-Number(qb.y)))<0)score+=10;
@@ -2004,8 +2232,9 @@ var RBDefense = {
       if(score>bestScore){bestScore=score;best={mode:c.mode,x:ex,y:ey};}
     }
     if(!best)return false;
-    this.qbRollout={mode:best.mode,start:now,until:now+850,
+    this.qbRollout={mode:best.mode,start:now,until:now+(best.mode==='scrambleout'?1350:850),
       endX:best.x,endY:best.y};
+    if(best.mode==='scrambleout')this.qbScrambleOutUsed=true;
     this.qbPocketMoves++;
     this.qbMoveCooldown=now+950;
     this.qbMovingUntil=now+250;
@@ -2026,7 +2255,7 @@ var RBDefense = {
     if(Number.isFinite(scrim)&&(roll.endX-scrim)*dir>-14)
       roll.endX=scrim-dir*18;
     qb.gmljdir=point_direction(qb.x,qb.y,roll.endX,roll.endY);
-    qb.gmljforce=roll.mode==='retreat'?0.75:0.70;
+    qb.gmljforce=(roll.mode==='retreat'||roll.mode==='scrambleout')?1.0:0.95;
     this.qbMovingUntil=now+180;
   },
   scrambleDirection: function(qb,cont) {
@@ -2071,16 +2300,16 @@ var RBDefense = {
     var evasive = now < (Number(p.rbEvadeBrakeUntil) || 0);
     if (p.rbEvadeBrakePending) {
       p.rbEvadeBrakePending = false;
-      hx *= 0.10; // lose 90% of forward momentum ONCE per new evasive cut
+      hx *= 0.45; // lose 55% of forward momentum ONCE per new evasive cut
     }
     var sideways = Math.abs(vy);
     var fraction = sideways <= 0.015 ? 0 :
       Math.min(1, sideways / (cap * 0.55));
     // At a full side-step, forward speed is limited to 48% of the normal
     // cap (previously 70%) and lateral speed to 54% of the cap.
-    var horizontalCap = cap * (1 - 0.52 * fraction);
+    var horizontalCap = cap * (1 - 0.30 * fraction);
     var adjusted = hx * (1 - 0.050 * fraction);
-    if (evasive) horizontalCap = Math.min(horizontalCap, cap * 0.48);
+    if (evasive) horizontalCap = Math.min(horizontalCap, cap * 0.72);
     p.hspeed = Math.sign(adjusted) * Math.min(Math.abs(adjusted), horizontalCap);
     var lateralCap = cap * 0.54;
     var slowedLateral = vy * (1 - 0.080 * fraction);
@@ -2150,13 +2379,17 @@ var RBDefense = {
     } catch (_e) {}
   },
   tackleStrengthBonus: function(defender, target, ball, cont) {
+    // CPU BLOCKING BUFF: while the CPU has the ball, defenders shed its blockers much more slowly (RB_CPU_BLOCK < 1 = blocks hold longer).
+    var cpuBlock = 1;
+    try { if (defender && target && ball && !defender.gmloffense && target.gmloffense && ball.gmlholder != target.id &&
+              this.opponent(cont) && Number(cont.gmlstate) === 2) cpuBlock = RB_CPU_BLOCK; } catch (_e) {}
     // edge rushers (ED = roster position 15) beat blocks faster on EVERY defense, yours and the CPU's (2.2 = ~2x faster shed)
     try { if (defender && target && ball && !defender.gmloffense && target.gmloffense && ball.gmlholder != target.id &&
-              defender.gmlpmap && defender.gmlpmap !== -4 && Number(ds_map_find_value(defender.gmlpmap, 'position')) === 15) return 2.2; } catch (_e) {}
+              defender.gmlpmap && defender.gmlpmap !== -4 && Number(ds_map_find_value(defender.gmlpmap, 'position')) === 15) return 1.1 * cpuBlock; } catch (_e) {}
     if (!defender || !target || !ball ||
         !this.playing(cont) || !this.liveSnap || defender.gmloffense ||
         !target.gmloffense || ball.gmlholder != target.id ||
-        Number(ball.gmlstate) !== 5) return 1;
+        Number(ball.gmlstate) !== 5) return cpuBlock;
     return 1.25; // tackle resolves slightly faster; no instant tackles
   },
   // A late-half clock plan is relative to the CURRENT CPU offense, never
@@ -2316,7 +2549,7 @@ var RBDefense = {
         var d=defenders[j];
         if (!d || d.gmldead) continue;
         var ahead = (d.x-p.x)*dir;
-        if (ahead>-14 && ahead<100 && Math.abs(d.y-p.y)<47) {
+        if (ahead>-14 && ahead<75 && Math.abs(d.y-p.y)<38) {
           threat = true; break;
         }
       }
@@ -2408,6 +2641,7 @@ var RBDefense = {
     var base=Number.isFinite(preferred)?preferred:(dist>260?0.47:0.40);
     var arcs=dist>630?[Math.max(.40,base),.46,.50]:
       [Math.max(dist>260?.44:.35,base),.47,.53,.59];
+    if(Number.isFinite(preferred)&&preferred<0.30)arcs.unshift(preferred);   // bullet: try the flat arc first, fall back to a normal one if a lineman is under it
     for(var i=0;i<arcs.length;i++){
       if(this.cpuArcClear(qb,receiver,defenders,arcs[i]))return arcs[i];
     }
@@ -2420,8 +2654,7 @@ var RBDefense = {
   // Third-and-short and genuine collapsing pockets can still check down.
   cpuCheckdownAllowed: function(cont,elapsed,pressure) {
     var down=Number(cont.gmldown)||1,need=Number(cont.gmlyards)||10;
-    return (down>=3 && need<=4) ||
-      (pressure<25 && elapsed>=650) || elapsed>=1550;
+    return true;   // everyone may be thrown to
   },
   // A single per-frame QB read: route availability + coverage + arm talent,
   // protection (including closing rushers), down/distance and clock/score.
@@ -2441,16 +2674,55 @@ var RBDefense = {
     var clock=this.clockSituation(cont),urgent=pressure<55;
     var sackDanger=pressure<17;
     var aimForFirst=down>=3?1.25:1.0;
+    // On-screen WR1 readout (top-left). Set RB_WR1_OVERLAY = false to hide it.
+    if(RB_WR1_OVERLAY){
+      this.rbWr1LogSnap=this.snapId;
+      this.rbWr1Score=undefined;
+      var wline="WR1: not on field";
+      for(var w=0;w<receivers.length;w++){
+        var wp=receivers[w];
+        if(!wp||Number(wp.gmlposition)!==4||!this.cpuWr1(wp,cont))continue;
+        this.rbReadWhy="";
+        var wname=(wp.gmlpmap&&wp.gmlpmap!==-4)?String(ds_map_find_value(wp.gmlpmap,"lname")):"?";
+        var wr=this.receiverRead(wp,defenders,qb,cont);
+        wline=!wr?"WR1 "+wname+" dropped: "+this.rbReadWhy:
+          "WR1 "+wname+": dangerous="+wr.dangerous+" open="+wr.open+" sep="+Math.round(wr.separation)+" projSep="+Math.round(wr.projectedSeparation)+
+          " depth="+Math.round(wr.depth)+" catch="+wr.catchThreat.toFixed(2)+" front="+wr.frontThreat.toFixed(2)+
+          " landingCov="+wr.landingCovered+" laneBlocked="+this.cpuThrowLaneBlocked(qb,wp,defenders);
+        break;
+      }
+      this.rbWr1Line=wline;
+      // WR3 readout (third receiver in depth-chart order).
+      var wr3=this.cpuWrOrder(cont)[2];
+      var w3line="WR3: none on field";
+      if(wr3){
+        var wn3=(wr3.gmlpmap&&wr3.gmlpmap!==-4)?String(ds_map_find_value(wr3.gmlpmap,"lname")):"?";
+        this.rbReadWhy="";
+        var rd3=this.receiverRead(wr3,defenders,qb,cont);
+        w3line=!rd3?"WR3 "+wn3+" dropped: "+this.rbReadWhy:
+          "WR3 "+wn3+": dangerous="+rd3.dangerous+" open="+rd3.open+" sep="+Math.round(rd3.separation)+" projSep="+Math.round(rd3.projectedSeparation)+
+          " depth="+Math.round(rd3.depth)+" catch="+rd3.catchThreat.toFixed(2)+" front="+rd3.frontThreat.toFixed(2)+
+          " landingCov="+rd3.landingCovered+" laneBlocked="+this.cpuThrowLaneBlocked(qb,wr3,defenders);
+      }
+      this.rbWr3Line=w3line;
+      rbWr1Overlay(wline);
+    }
     var best=null,bestScore=-Infinity,bestRead=null;
     for(var i=0;i<receivers.length;i++){
       var read=this.receiverRead(receivers[i],defenders,qb,cont);
       // Safety is more important than depth, even under heavy pressure.
-      if(!read||read.dangerous||read.projectedSeparation<31)continue;
+      // WR1 gets a relaxed gate: a DB shadowing him (often your own fast defender) no longer hides him.
+      // Coverage still lowers his score below, and a DB right on the catch point still blocks him.
+      var wr1Gate=!!read&&Number(read.player.gmlposition)===4&&this.cpuWr1(read.player,cont);
+      var blockedRead=!read||read.dangerous;
+      if(blockedRead||read.projectedSeparation<(wr1Gate?RB_CPU_WR1_SEP_MIN:25))continue;
       var p=read.player,dist=Math.hypot(p.x-qb.x,p.y-qb.y);
       if(this.cpuThrowLaneBlocked(qb,p,defenders))continue;
       if(Number(p.gmlposition)===2 &&
          !this.cpuCheckdownAllowed(cont,elapsed,pressure))continue;
       var depth=Math.max(0,read.depth+Math.min(15,read.projectedGain||0));
+      // WR1 is credited for his route even while he's still at the line (scoring only).
+      if(Number(p.gmlposition)===4&&this.cpuWr1(p,cont))depth=Math.max(depth,RB_CPU_WR1_DEPTH_FLOOR);
       var conversion=Math.min(depth,required);
       // Current separation is more trustworthy than extreme-speed linear
       // extrapolation. Still penalize real lane congestion and nearby DBs.
@@ -2460,38 +2732,69 @@ var RBDefense = {
       var cover=Math.max(0,37-read.separation-tolerance)*0.75+
         Math.max(0,32-read.projectedSeparation)*1.35+
         read.coverageRisk*1.65;
-      var routeValue=depth*0.9 + conversion*aimForFirst +
-        (depth>=required?7:0) + (depth>=20?Math.min(20,(arm-3)*3):0);
+      var isWr1=Number(p.gmlposition)===4&&this.cpuWr1(p,cont);
+      if(isWr1)cover*=RB_CPU_WR1_COVER;
+      var routeValue=Math.min(depth,10)*0.5 + conversion*aimForFirst +
+        (depth>=required&&depth<=required+6?14:0) - Math.max(0,depth-Math.max(required,9)-4)*2.5;
       if(down>=3 && depth<required)routeValue-=Math.min(26,(required-depth)*3.5);
       if(down>=3 && required<=3 && depth>=required && depth<=11)routeValue+=80;
       if(down===4 && depth<required)routeValue-=18;
-      if(clock.mode==='hurry')routeValue+=depth*0.65+(depth>=12?8:0);
+      if(clock.mode==='hurry')routeValue+=Math.min(depth,14)*0.45;
       if(clock.mode==='protect')routeValue-=Math.max(0,depth-8)*0.45;
-      var score=routeValue + Math.min(85,read.separation)*0.30+
+      var score=routeValue + Math.min(85,read.separation)*0.45+
         Math.min(95,read.projectedSeparation)*0.52 - cover -
         Math.max(0,dist-this.qbMaxPassPixels(qb,cont)*0.87)*0.10;
       // A quick throw beats a long-developing route when the pocket is
       // collapsing; without pressure, keep the vertical read in contention.
       if(pressure<36)score-=Math.max(0,depth-12)*0.48;
-      if(depth>=15 && read.separation<35)
-        score+=(accuracy-5)*1.45;
+      
       if(Number(p.gmlposition)===2 && down<=2 && required>4)score-=42;
-      if(Number(p.gmlposition)!==2 && depth>=8)score+=10;
-      if(extreme && depth>=17)score+=12;
+      if(Number(p.gmlposition)!==2 && depth>=4 && depth<=13)score+=10;
+      if(depth>=16)score-=(isWr1?22:30)*RB_CPU_GO_PENALTY;   // WR1 still gets a break, but no longer a free pass on go balls
+      if(depth>=20)score-=14*RB_CPU_GO_PENALTY;
+      score+=(this.rbAttr(p,cont,'skill',5)*0.6+this.rbAttr(p,cont,'speed',5)*0.4-5)*2.2;   // better receivers get targeted more
+      score+=this.targetBonus(p,cont,receivers)*RB_CPU_STAR_FEED;
+      if(isWr1)score+=RB_CPU_WR1_READ;   // WR1 read bonus (tune in the top constants)   // feed the WR1 / superstar (was only used by the fallback pickers)
       if(this.qbReadPersonality)score+=this.qbReadPersonality*(i%2?2:-2);
-      if(score>bestScore){bestScore=score;best=p;bestRead=read;}
+      if(Number(p.gmlposition)===4&&this.cpuWr1(p,cont))this.rbWr1Score=score;
+      // Exact ties go to WR1 (otherwise the first receiver in the list wins every tie).
+      if(score>bestScore||(score===bestScore&&isWr1)){bestScore=score;best=p;bestRead=read;}
     }
-    var deadline=extreme?1280:difficulty===3?1630:2150;
-    if(clock.mode==='hurry')deadline-=230;
-    if(sackDanger)deadline=Math.min(deadline,820);
-    else if(urgent)deadline=Math.min(deadline,1160);
-    var earliest=extreme?575:difficulty===3?690:770;
-    if(clock.mode==='hurry')earliest-=95;
-    if(urgent)earliest-=120;
+    // Overlay: who the QB picked versus WR1 on this read.
+    if(RB_WR1_OVERLAY&&this.rbWr1LogSnap===this.snapId){
+      var pname=(best&&best.gmlpmap&&best.gmlpmap!==-4)?String(ds_map_find_value(best.gmlpmap,"lname")):"?";
+      var pickTxt=best?("pick "+pname+": pos "+best.gmlposition+" score "+Math.round(bestScore)+(bestRead?" sep "+Math.round(bestRead.separation)+" projSep "+Math.round(bestRead.projectedSeparation)+(bestRead.dangerous?" DANGEROUS":""):"")):"pick: none";
+      var wr1Txt=this.rbWr1Score!==undefined?" | WR1 score "+Math.round(this.rbWr1Score):" | WR1 not scored";
+      var statTxt=rbOpp?("stats: opp roster "+ds_list_size(rbOpp.roster)+" players, bound "+rbOpp.bound.length):("stats: opp NOT loaded ("+rbDefLastWhy+")");
+      // ON FIELD: every offensive player out there, as name(position/slot).
+      var offNames=[];
+      var offArr=GetWithArray(106), ok;
+      for (ok in offArr) {
+        if (!offArr.hasOwnProperty(ok)) { continue; }
+        var oq=offArr[ok];
+        if (!oq || !oq.gmloffense || oq.gmldead) { continue; }
+        var onm=(oq.gmlpmap&&oq.gmlpmap!==-4)?String(ds_map_find_value(oq.gmlpmap,"lname")):"?";
+        offNames.push(onm+"("+oq.gmlposition+"/"+oq.gmlinum+")");
+      }
+      var offLine="ON FIELD: "+offNames.join(" ");
+      rbWr1Overlay((this.rbWr1Line||"")+"\n"+(this.rbWr3Line||"")+"\n"+pickTxt+wr1Txt+"\n"+statTxt+"\n"+offLine);
+    }
+    // The QB now lets routes develop: earliest release is ~1.0-1.3 s after the snap in a clean
+    // pocket, later for deeper routes, and only drops sharply when a rusher is really on him.
+    var deadline=extreme?1650:difficulty===3?1950:2350;
+    if(clock.mode==='hurry')deadline-=300;
+    if(sackDanger)deadline=Math.min(deadline,900);
+    else if(urgent)deadline=Math.min(deadline,1500);
+    var earliest=extreme?1000:difficulty===3?1150:1300;
+    if(clock.mode==='hurry')earliest-=300;
     earliest+=Math.max(-75,Math.min(90,(6-accuracy)*18));
-    earliest=Math.max(350,earliest);
+    if(!urgent&&bestRead)earliest+=Math.min(450,Math.max(0,bestRead.depth)*38);   // deeper route = more time
+    if(urgent)earliest-=350;
+    if(sackDanger)earliest=Math.min(earliest,600);
+    earliest=Math.max(450,earliest);
+    var bestIsWr1=!!best&&Number(best.gmlposition)===4&&this.cpuWr1(best,cont);
     var viable=bestRead && !bestRead.dangerous &&
-      bestRead.projectedSeparation>=31 && bestRead.separation>=17 &&
+      bestRead.projectedSeparation>=(bestIsWr1?RB_CPU_WR1_SEP_MIN:25) && bestRead.separation>=14 &&
       !this.cpuThrowLaneBlocked(qb,best,defenders);
     // Take a legitimate deep attempt early even if future interception
     // prediction is pessimistic; require an arm to actually reach it.
@@ -2532,6 +2835,24 @@ var RBDefense = {
         vy=vy*0.65+headingY*cap*0.35;
       }
     }
+    // Better passers read the route better: accuracy (skill) scales how much of the true lead he uses.
+    var leadAcc=this.offenseRating(cont);
+    if(qb&&qb.gmlpmap&&qb.gmlpmap!==-4){
+      var rawLead=Number(gml_Script_s_get_attribute(qb,cont,qb.gmlpmap,'skill'));
+      if(Number.isFinite(rawLead))leadAcc=this.scaledCpuSkill(rawLead,cont);
+    }
+    var leadT=Math.max(0,Math.min(1,(leadAcc-1)/9));
+    // A good QB also sees a receiver who is still accelerating out of his break and throws to where he will be
+    // moving at full speed, not where his speed is right now.
+    var spd0=Math.hypot(vx,vy);
+    if(spd0>0.2&&spd0<cap*0.97&&force>0.35&&Number.isFinite(angle)){
+      var radA=angle*Math.PI/180,hX=Math.cos(radA),hY=-Math.sin(radA);
+      if(hX*dir>0.55){
+        var ramp=0.55*leadT;
+        vx=vx*(1-ramp)+hX*cap*ramp;
+        vy=vy*(1-ramp)+hY*cap*ramp;
+      }
+    }
     var speed=Math.hypot(vx,vy);
     if(speed>cap){vx*=cap/speed;vy*=cap/speed;}
     var forward=vx*dir;
@@ -2545,7 +2866,9 @@ var RBDefense = {
         }
       }
     }
-    var factor=forward>0.35?(runway?1.0:0.88):0.86;
+    var leadQ=RB_CPU_LEAD_LOW+(1-RB_CPU_LEAD_LOW)*leadT;   // 0.92 (worst passer) .. 1.00 (best passer)
+    var factor=(forward>0.35?(runway?1.03:0.95):0.93)*leadQ;
+    var yFactor=Math.min(factor,0.88+0.10*leadT);
     var tx=receiver.x,ty=receiver.y,frames=1;
     // Fixed-point ballistics: predict travel time to the future catch point,
     // then update that point. Prevent the old systematic short-lead error.
@@ -2553,9 +2876,9 @@ var RBDefense = {
       var dist=Math.hypot(tx-qb.x,ty-qb.y);
       var v=this.speedForDistance(dist,arcRatio);
       frames=this.flight(v,Math.max(1.85,v*arcRatio),1,18).frames;
-      frames=Math.max(1,Math.min(85,frames));
+      frames=Math.max(1,Math.min(150,frames));   // was 85: a 40-yd ball flies 110+ frames, so deep leads were clipped
       tx=receiver.x+vx*frames*factor;
-      ty=receiver.y+vy*frames*Math.min(factor,0.91);
+      ty=receiver.y+vy*frames*yFactor;
       if(runway)tx+=dir*Math.min(10,Math.max(2,forward*frames*0.09));
       tx=Math.max(165,Math.min(2435,tx));
       ty=Math.max(155,Math.min(445,ty));
@@ -2609,7 +2932,7 @@ var RBDefense = {
     var plan=this.qbDecisionMatrix(qb,cont,elapsed,pressure);
     // Give a moving passer time for a second read instead of converting a
     // perfectly viable escape into an immediate ball-carrier scramble.
-    if(this.qbRollout)plan.deadline+=650;
+    if(this.qbRollout)plan.deadline+=(this.qbRollout.mode==='scrambleout'?1100:650);
     var extreme=this.difficultyLevel(cont)===4;
     var target=plan.target;
     var forcedWindow=plan.forced;
@@ -2658,6 +2981,9 @@ var RBDefense = {
     var defendersForArc=GetWithArray(YYASSET_REF(0x0000006d));
     var throwRead=this.receiverRead(target,defendersForArc,qb,cont);
     var arcRatio=this.passArcRatio(qb,cont,direct,throwRead);
+    var passType=this.choosePassType(qb,cont,target,throwRead,direct,pressure);
+    if(passType==='bullet')arcRatio=0.175;       // native bullet: zvel = v*0.175
+    else if(passType==='lob')arcRatio=0.52;     // native lob: zvel = v*0.52
     // Lead to the FUTURE catch point using the same projectile physics as
     // the actual ball. Applies on every difficulty, including open streaks.
     var lead=this.receiverLeadAim(qb,target,cont,arcRatio,defendersForArc);
@@ -2683,14 +3009,15 @@ var RBDefense = {
     }
     // Faster DBs must not turn ordinary, correctly read passes into
     // arbitrary interceptions. Throw placement still depends on QB skill.
-    var aimChance = Math.max(0.65, Math.min(0.97,
+    var aimChance = Math.max(0.50, Math.min(0.97,
       this.passAccuracyTarget(qbAccuracy) + (difficulty.level>=3?0.09:0)));
+    aimChance = Math.min(0.985, aimChance + RB_CPU_OFF_AIM + RB_SS_AIM[rbSsTier(qb.gmlpmap)]);   // superstar / x factor QB
     // A risky window should be harder to hit than a clean read.
     if (forcedWindow) aimChance *= difficulty.level>=3?0.98:0.92;
     if (throwingOnMove) aimChance *= 0.90; // 10% relative accuracy penalty
     this.passAccurate = Math.random() < aimChance;
     if (!this.passAccurate) {
-      var errant = this.inaccurateAim(qb, target, tx, ty, offenseRating);
+      var errant = this.inaccurateAim(qb, target, tx, ty, qbAccuracy);
       tx = errant.x;
       ty = errant.y;
     }
@@ -2733,6 +3060,13 @@ var RBDefense = {
       return;
     }
     arcRatio=clearArc;
+    // The lead above was solved for the arc passArcRatio asked for (0.35-0.41), but the safe-arc search often settles
+    // on a higher, slower arc (0.44+ past 13 yds). The ball then hangs longer than the lead assumed and lands BEHIND
+    // the receiver, which is the short deep ball. Re-solve the lead for the arc that will actually fly.
+    if(this.passAccurate){
+      var leadFinal=this.receiverLeadAim(qb,target,cont,arcRatio,defendersForArc);
+      tx=leadFinal.x;ty=leadFinal.y;leadFrames=leadFinal.frames;
+    }
     // A shorter lead/re-aim must not convert a safe first read into a pick.
     if(this.passAccurate && !this.finalPassSafety(qb,target,cont,
        defendersForArc,tx,ty,leadFrames).safe){
@@ -2779,7 +3113,8 @@ var RBDefense = {
     ball.gmlheight = 1;
     ball.gmlbouncecount = 0;
     ball.gmlroll = 4;
-    ball.gmlbullet_throw = false;
+    ball.gmlbullet_throw = arcRatio<0.30;   // bullet: the native catch check halves its 'tipped low' height, so a flat ball is catchable
+    ball.rbLob = !ball.gmlbullet_throw && arcRatio>=0.50;
     ball.gmldragdist = Math.min(100, flightDist / 5);
     this.passSerial++;
     this.passTarget = target;
@@ -2942,7 +3277,7 @@ var RBDefense = {
     var rating = this.defenseRating(this.controller);
     var rbEdP = !!(p.gmlpmap && p.gmlpmap !== -4 && Number(ds_map_find_value(p.gmlpmap, 'position')) === 15);   // ED sheds blocks easier
     var chance = Math.max(0.12, Math.min(0.85,
-      0.42 + (strength - theirStrength) * 0.055 + (rating - 5.5) * 0.016 + (rbEdP ? 0.2 : 0)));
+      0.42 + (strength - theirStrength) * 0.055 + (rating - 5.5) * 0.016 + (rbEdP ? 0.05 : 0)));
     if (Math.random() > chance) return;
     blocker.gmltackling = -4;
     p.gmltackling = -4;
@@ -3161,7 +3496,7 @@ function rbCpuTradesWeek(_i,_o){
         var root = null; try { root = JSON.parse(rbFalGet() || "null"); } catch (_e) { root = null; }
         if (!root) { return; }
         { var yr0 = rbFalYear(_i,_o), ch0 = false; if (root.dord) { delete root.dord; ch0 = true; } if (root.pko && root.pko.y !== yr0) { delete root.pko; ch0 = true; } if (ch0) { rbFalPut(JSON.stringify(root)); } }   // the draft is long over by week 2: drop last draft's frozen order / pick owners so the DRAFT ORDER page follows this season's standings
-        var yr = rbFalYear(_i,_o), LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, MAXR = RB_CPU_MAXR;
+        var yr = rbFalYear(_i,_o), LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, MAXR = RB_CPU_MAXR;
         var teams = [];
         for (var ti = 0; ti < RB_TEAMS.length; ti++) {
             if (rbFalIsMine(_i,_o,ti)) { continue; }
@@ -3263,7 +3598,7 @@ function rbCpuSignWeek(_i,_o){
         var weeksLeft = last - wk + 1, e = left / weeksLeft;
         var want = (weeksLeft <= 1) ? left : (Math.floor(e) + (Math.random() < e - Math.floor(e) ? 1 : 0));
         if (want < 1) { if (dirty) { rbFalPut(JSON.stringify(root)); } return; }
-        var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
+        var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
         var MAXR = RB_CPU_MAXR, capv = rbFalCap(_i,_o);
         var teams = [];
         for (var ti = 0; ti < RB_TEAMS.length; ti++) {
@@ -3436,6 +3771,10 @@ function rbDefStarBind(_i,_o){
         _i.rbDefStar = false; rbDefLastWhy = 'bound';
         if (!RB_DEF_STARS || yyGetBool(_i.gmloffense)) { rbDefLastWhy = 'off or offense'; return; }
         var pos = Number(_i.gmlposition);
+        // Pick the roster pool from the defender's SLOT (same layout RBDefense lines up in):
+        // LB = 5/6/10, CB = 7/8, S = 11 (deep) and 9 (second safety). gmlposition can be stale here.
+        var rbSl = Number(_i.gmlinum);
+        if (rbSl >= 5 && rbSl <= 11) { pos = (rbSl === 5 || rbSl === 6 || rbSl === 10) ? 7 : ((rbSl === 7 || rbSl === 8) ? 8 : 9); }
         if (!(pos >= 6 && pos <= 9)) { rbDefLastWhy = 'position ' + pos; return; }
         var cont = yyInst(_i,_o,104), g = yyInst(_i,_o,97);
         if (yyGetBool(g.gmlgamepractice)) { rbDefLastWhy = 'practice'; return; }
@@ -3474,6 +3813,17 @@ function rbDefStarBind(_i,_o){
             if (!isFinite(r)) { r = (rbDefAttr(_i,_o,pm,"speed") + rbDefAttr(_i,_o,pm,"strength") + rbDefAttr(_i,_o,pm,"skill")) / 3; }
             if (r > bestR) { bestR = r; best = pm; }
         }
+        if (best === null && (pos === 8 || pos === 9)) {                                          // out of CBs (or safeties): use a spare of the other DB type
+            for (i2 = 0; i2 < n; i2++) {
+                var pm2 = ds_list_find_value(roster, i2);
+                if (used.indexOf(pm2) >= 0 || !rbDefEligible(_i,_o,pm2)) { continue; }
+                if (Number(ds_map_find_value(pm2,"position")) !== (pos === 8 ? 9 : 8)) { continue; }
+                var r2 = 0;
+                try { r2 = Number(gml_Script_s_get_player_rating(_i,_o,pm2)); } catch (_e) {}
+                if (!isFinite(r2)) { r2 = 0; }
+                if (r2 > bestR) { bestR = r2; best = pm2; }
+            }
+        }
         if (best === null || bestR < RB_DEF_MIN_RATING) { rbDefLastWhy = 'no eligible player for pos ' + pos + ' (roster ' + n + ')'; return; }
         rbDefDbg("bind pos " + pos + " -> " + ds_map_find_value(best,"fname") + " " + ds_map_find_value(best,"lname"));
         _i.gmlpmap = best; _i.rbDefStar = true; _i.rbDefSnap = tag; _i.rbDefMap = best;
@@ -3482,20 +3832,33 @@ function rbDefStarBind(_i,_o){
 }
 // CPU OFFENSE: while the CPU has the ball, its QB / RB / WR / TE are bound to real players from the CPU's saved roster (like its defenders are).
 // The game then credits passing / rushing / receiving stats to those players, and rbOppCommit saves them to the CPU's season + career records after the game.
+// The inside WR can be placed in a TE slot (8/9) with position code 3. If his roster card says WR (position 4), code him as a WR so he can be targeted.
+function rbRecodeWr(_i){
+    try {
+        if (!_i || !yyGetBool(_i.gmloffense)) { return; }
+        if (Number(_i.gmlposition) !== 3 || Number(_i.gmlinum) < 8 || Number(_i.gmlinum) > 9) { return; }
+        if (yyGetBool(_i.gmlte_blocking)) { return; }
+        var pm = _i.gmlpmap;
+        if (!pm || pm === -4 || !yyGetBool(ds_exists(pm,1))) { return; }
+        if (Number(ds_map_find_value(pm,"position")) === 4) { _i.gmlposition = 4; }
+    } catch (_e) {}
+}
 function rbCpuOffBind(_i,_o){
+    rbRecodeWr(_i);
     try {
         if (_i.rbCpuOffStar === true) { _i.rbCpuOffStar = false; _i.rbCpuRosterStar = false; }
         if (!RB_DEF_STARS || !yyGetBool(_i.gmloffense) || yyGetBool(_i.gmlte_blocking)) { return; }
         var pos = Number(_i.gmlposition);
         if (!(pos >= 1 && pos <= 4)) { return; }
-        if (_i.gmlpmap && _i.gmlpmap !== -4) { return; }
         var cont = yyInst(_i,_o,104), g = yyInst(_i,_o,97);
+        // Native setup fills this slot from the CPU's native roster, whose stats never reach the saved record. Always bind from the saved roster instead.
+        if (_i.gmlpmap && _i.gmlpmap !== -4 && !rbOpp) { return; }
         if (yyGetBool(g.gmlgamepractice)) { return; }
         if (global.gmlexhibition && Number(g.gmlplayerteamindex) === -1) { return; }
         if (Number(cont.gmlpossession) === Number(cont.gmlhuman_team) || yyGetBool(cont.gmlkicking)) { return; }   // only while the CPU has the ball
         if (yyGetBool(gml_Script_s_is_kickoff(_i,_o,false))) { return; }
-        var roster = cont.gmlteam_roster[yyGetBool(cont.gmlhuman_team) ? 0 : 1];
-        if (roster === undefined || roster === -4 || roster === null) { roster = rbOppRoster(_i,_o); }
+        var roster = rbOppRoster(_i,_o);
+        if (roster === undefined || roster === -4 || roster === null) { roster = cont.gmlteam_roster[yyGetBool(cont.gmlhuman_team) ? 0 : 1]; }
         if (roster === undefined || roster === -4 || roster === null) { return; }
         var tag = rbDefPlayTag(cont), used = [], arr = GetWithArray(106), k;
         for (k in arr) {
@@ -3508,6 +3871,7 @@ function rbCpuOffBind(_i,_o){
             var pm = ds_list_find_value(roster, i2);
             if (used.indexOf(pm) >= 0 || !rbDefEligible(_i,_o,pm)) { continue; }
             if (Number(ds_map_find_value(pm,"position")) !== pos) { continue; }
+            if (pos === 4) { best = pm; break; }   // WRs go out in depth-chart (roster) order
             var r = 0;
             try { r = Number(gml_Script_s_get_player_rating(_i,_o,pm)); } catch (_e) {}
             if (!isFinite(r)) { r = (rbDefAttr(_i,_o,pm,"speed") + rbDefAttr(_i,_o,pm,"strength") + rbDefAttr(_i,_o,pm,"skill")) / 3; }
@@ -3517,6 +3881,20 @@ function rbCpuOffBind(_i,_o){
         _i.gmlpmap = best; _i.rbCpuOffStar = true; _i.rbCpuRosterStar = true; _i.rbDefSnap = tag; _i.rbDefMap = best;
         if (rbOpp && roster === rbOpp.roster && rbOpp.bound.indexOf(best) < 0) { rbOpp.bound.push(best); }
     } catch (_e) {}
+}
+// ===== SUPERSTAR CPU PLAYERS: a CPU player with the SUPERSTAR (dev_trait 2) or X FACTOR (3) trait plays like it, on offense and defense.
+// Index = dev trait (0 normal, 1 star, 2 superstar, 3 x factor). Tune to taste; set all to 1 / 0 to turn the whole thing off.
+var RB_SS_SPEED  = [1, 1.01, 1.04, 1.07];   // top speed + acceleration multiplier
+var RB_SS_POWER  = [1, 1.04, 1.15, 1.30];   // strength multiplier (breaks / sheds blocks and tackles)
+var RB_SS_TACKLE = [1, 1.05, 1.30, 1.60];   // ball carriers: how many hits to bring him down; defenders: how reliably he finishes tackles
+var RB_SS_AIM    = [0, 0.01, 0.03, 0.05];   // QB: extra pass accuracy
+var RB_SS_TARGET = [0, 2, 7, 11];           // CPU QB: extra target preference for him
+function rbSsTier(pm){
+    try {
+        if (pm === undefined || pm === null || pm === -4 || !yyGetBool(ds_exists(pm, 1)) || !yyGetBool(ds_map_exists(pm, "dev_trait"))) { return 0; }   // read-only: never writes a trait
+        var v = Math.round(Number(ds_map_find_value(pm, "dev_trait")));
+        return (v >= 0 && v <= 3) ? v : 0;
+    } catch (_e) { return 0; }
 }
 // called from s_set_skills_and_skin (after the position switch): the defender plays like the real player he is
 function rbDefStarStats(_i,_o){
@@ -3534,6 +3912,12 @@ function rbDefStarStats(_i,_o){
         if (isFinite(a0) && _i.gmlmy_accel !== undefined) { _i.gmlmy_accel = Math.max(0.001, a0 + 0.002 * RB_DEF_BOOST * (sp - 5)); }
         if (isFinite(s0) && _i.gmlstrength !== undefined) { _i.gmlstrength = Math.max(0.1, s0 + (pos === 7 ? 0.1 : 0.2) * RB_DEF_BOOST * (st - 5)); }
         if (isFinite(t0) && _i.gmlmy_tackle_limit !== undefined) { _i.gmlmy_tackle_limit = Math.max(1, t0 + (pos === 6 ? 4 : 1) * RB_DEF_BOOST * (sk - 5)); }
+        var ssD = rbSsTier(pm);                                                                   // superstar / x factor defender: faster, stronger, finishes tackles
+        if (ssD > 0) {
+            if (isFinite(Number(_i.gmlmy_accel)) && _i.gmlmy_accel !== undefined) { _i.gmlmy_accel = Number(_i.gmlmy_accel) * RB_SS_SPEED[ssD]; }
+            if (isFinite(Number(_i.gmlstrength)) && _i.gmlstrength !== undefined) { _i.gmlstrength = Number(_i.gmlstrength) * RB_SS_POWER[ssD]; }
+            if (isFinite(Number(_i.gmlmy_tackle_limit)) && _i.gmlmy_tackle_limit !== undefined) { _i.gmlmy_tackle_limit = Number(_i.gmlmy_tackle_limit) * (1 + (RB_SS_TACKLE[ssD] - 1) * 0.5); }
+        }
     } catch (_e) {}
 }
 // ===== CPU defenders' stats: tackles are already counted by the game on their bound roster player; here interceptions and sacks are added too,
@@ -3552,7 +3936,6 @@ function rbOppPreload(_i,_o){
         var cont = yyInst(_i,_o,104);
         if (!RB_DEF_STARS || yyGetBool(cont.gmlkicking)) { return; }   // loads for CPU offense AND CPU defense
         var r = cont.gmlteam_roster[yyGetBool(cont.gmlhuman_team) ? 0 : 1];
-        if (r !== undefined && r !== -4 && r !== null) { return; }
     } catch (_e) { return; }
     rbOppBusy = true; rbDefDbg("preload start");
     try { rbOppLoad(_i,_o); rbDefDbg("preload done, roster=" + (rbOpp ? ds_list_size(rbOpp.roster) : "none") + " why=" + rbDefLastWhy); } catch (_e) { try { console.log("[RB def stars] preload error " + _e); } catch (_x) {} } finally { rbOppBusy = false; }
@@ -3608,8 +3991,8 @@ function rbOppCommit(_i,_o){
                 sx.gy = yr;
                 var mp = rbGsMap(p.code);
                 for (k = 0; k < mp.length; k++) {
-                    var v = Number(ds_map_find_value(e.m,"stat_" + mp[k][1])) || 0;
-                    if (v) { sx["gl_" + mp[k][0]] = v; sx["gs_" + mp[k][0]] = (sx["gs_" + mp[k][0]] || 0) + v; sx["gc_" + mp[k][0]] = (sx["gc_" + mp[k][0]] || 0) + v; } else { delete sx["gl_" + mp[k][0]]; }
+                    var v = Math.round(Number(ds_map_find_value(e.m,"stat_" + mp[k][1])) || 0);
+                    if (v) { sx["gl_" + mp[k][0]] = v; sx["gs_" + mp[k][0]] = Math.round((sx["gs_" + mp[k][0]] || 0) + v); sx["gc_" + mp[k][0]] = Math.round((sx["gc_" + mp[k][0]] || 0) + v); } else { delete sx["gl_" + mp[k][0]]; }
                 }
                 sx.gl_g = 1; sx.gs_g = (sx.gs_g || 0) + 1; sx.gc_g = (sx.gc_g || 0) + 1;
             }
@@ -3665,8 +4048,47 @@ function rbDefSack(_i,_o,holder){      // credit the nearest starred defender (D
         if (best) { rbDefBump(best.gmlpmap,"stat_sacks",1); rbSackName = String(best.gmlpos_name || best.gmlpos_name2 || ""); rbSackAt = Date.now(); }
     } catch (_e) {}
 }
+// Whole-number stats: yards come from fractional gains, so round every stat / season / career key on a player map.
+function rbWr1Overlay(text){
+    try {
+        if (typeof document === "undefined") { return; }
+        var el = document.getElementById("rbWr1Dbg");
+        if (!el) {
+            el = document.createElement("div");
+            el.id = "rbWr1Dbg";
+            el.style.cssText = "position:fixed;left:6px;top:6px;z-index:99999;background:rgba(0,0,0,0.75);color:#9f9;font:12px monospace;padding:4px 6px;border-radius:4px;pointer-events:none;white-space:pre;";
+            document.body.appendChild(el);
+        }
+        el.textContent = text;
+    } catch (_e) {}
+}
+// Startup check: if this box shows up top-left, this build is the one the game is running.
+if (typeof document !== "undefined") { setTimeout(function(){ rbWr1Overlay(""); }, 1500); }
+function rbRoundMap(pm){
+    try {
+        if (!pm || pm === -4 || !yyGetBool(ds_exists(pm,1))) { return; }
+        for (var i = 0; i < RB_OPP_ZERO.length; i++) {
+            var k = RB_OPP_ZERO[i], v = Number(ds_map_find_value(pm,k));
+            if (isFinite(v) && v !== Math.round(v)) { ds_map_set(pm,k,Math.round(v)); }
+        }
+    } catch (_e) {}
+}
+function rbRoundStats(_i,_o){
+    try {
+        var g = yyInst(_i,_o,97), cont = yyInst(_i,_o,104), k, t, r;
+        if (g && g.gmlroster && g.gmlroster !== -4) { for (k = 0; k < ds_list_size(g.gmlroster); k++) { rbRoundMap(ds_list_find_value(g.gmlroster,k)); } }
+        if (cont && cont.gmlteam_roster) {
+            for (t = 0; t < 2; t++) {
+                r = cont.gmlteam_roster[t];
+                if (r !== undefined && r !== -4 && r !== null) { for (k = 0; k < ds_list_size(r); k++) { rbRoundMap(ds_list_find_value(r,k)); } }
+            }
+        }
+        if (rbOpp && rbOpp.list) { for (k = 0; k < rbOpp.list.length; k++) { rbRoundMap(rbOpp.list[k].m); } }
+    } catch (_e) {}
+}
 function rbOppStatsRollup(_i,_o){
     try {
+        rbRoundStats(_i,_o);
         if (rbOpp) { rbOppCommit(_i,_o); return; }
         var g = yyInst(_i,_o,97), cont = yyInst(_i,_o,104);
         if (yyGetBool(g.gmlgamepractice) || !cont || cont.gmlteam_roster === undefined) { return; }
@@ -4912,7 +5334,7 @@ function rbNegDepth(_inst, _other, M, pm) {
     try {
         var bpOf = function (c) { return (c === 15) ? 6 : ((c === 16) ? 5 : c); };
         var code = Number(ds_map_find_value(pm, "position")), bp = bpOf(code);
-        var lim = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, fm = rbGetForm();
+        var lim = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, fm = rbGetForm();
         if (fm === "DUAL HB") { lim[2] = 2; lim[3] = 0; } else if (fm === "DUAL TE") { lim[3] = 2; } else if (fm === "DUAL QB") { lim[1] = 2; }
         var cands = [{ me: true, code: code, r: Number(gml_Script_s_get_player_rating(_inst, _other, pm)) }];
         for (var i = 0; i < ds_list_size(M.gmlroster); i++) {
@@ -10260,9 +10682,7 @@ _inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),60);var 
 }case 10:{_inst.gmlposition=4;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(yyftime(20,__yy_gml_errCheck(irandom_range(1,2))),__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),__yy_gml_errCheck(random_range(100,120)));if((yyGetBool((yyGetBool(yyfgreater(_inst.y,300)))&&(yyGetBool(yyfless(yyInst(_inst,_other,104).gmly_scrim,300)))))||(yyGetBool((yyGetBool(yyfless(_inst.y,300)))&&(yyGetBool(yyfgreater(yyInst(_inst,
 _other,104).gmly_scrim,300)))))){_inst.y=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),__yy_gml_errCheck(random_range(120,160)));};break;}case 11:{var gmlw3side=1;var gmlteA=null;var gmlteB=null;{var __teArr=GetWithArray(107);for(var __teK in __teArr){if(!__teArr.hasOwnProperty(__teK))continue;var __teI=__teArr[__teK];if(Number(__teI.gmlinum)===8){gmlteA=__teI;};if(Number(__teI.gmlinum)===10){gmlteB=__teI;};}};if(gmlteA&&gmlteB){var gmlteKeep=gmlteB;var gmlteDrop=gmlteA;var gmlteAblk=yyGetBool(gmlteA.gmlte_blocking);var gmlteBblk=yyGetBool(gmlteB.gmlte_blocking);if((gmlteAblk==gmlteBblk&&irandom(1))||(!gmlteAblk&&gmlteBblk)){gmlteKeep=gmlteA;gmlteDrop=gmlteB;};gmlteKeep.gmlte_keep=true;gmlteDrop.gmlte_blocking=false;instance_destroy(_inst,gmlteDrop.id);gmlw3side=(yyfgreater(gmlteKeep.y,yyInst(_inst,_other,104).gmly_scrim))?(-1):1;}else {if(irandom(1)){gmlw3side=-1;};};var gmlw3form=irandom(3);var gmlw3dx=14;var gmlw3dy=84;if(gmlw3form==1){gmlw3dx=8;gmlw3dy=72;};if(gmlw3form==2){gmlw3dx=34;gmlw3dy=78;};if(gmlw3form==3){gmlw3dx=30;gmlw3dy=62;};_inst.gmlposition=4;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(gmlw3dx,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=clamp(yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),gmlw3side*(gmlw3dy+random_range(-4,4))),120,480);break;}};_inst.gmlmy_route_name="";var ___sw890___=_inst.gmlposition;var ___swc891___=-1;if(yyCompareVal(___sw890___,1,g_GMLMathEpsilon,false)==0){___swc891___=0;}else if(yyCompareVal(___sw890___,4,g_GMLMathEpsilon,false)==0){___swc891___=1;}else if(yyCompareVal(___sw890___,3,g_GMLMathEpsilon,false)==0){___swc891___=2;}else if(yyCompareVal(___sw890___,2,g_GMLMathEpsilon,
 false)==0){___swc891___=3;}switch(___swc891___){case 0:{if(yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)){{if((yyGetBool(yyfgreater(yyInst(_inst,_other,104).gmlpractice_success,0)))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,3)))){{_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(40,__yy_gml_errCheck(_inst.gmlfacing))));_inst.gmlmy_route=path_duplicate(22);};};};}else {if(yyGetBool(irandom(1))){{_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,
-_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(40,__yy_gml_errCheck(_inst.gmlfacing))));_inst.gmlmy_route=path_duplicate(22);};};};break;}case 1:{if(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,3)){{if(yyfequal(yyInst(_inst,_other,104).gmlpractice_success,0)){_inst.gmlmy_route=path_duplicate(9);}else {_inst.gmlmy_route=path_duplicate(11);};};}else {if((yyGetBool((yyGetBool(gml_Script_s_last_secs_of_half(_inst,_other,15)))&&(yyGetBool(yyfless(yyInst(_inst,_other,104).gmlscrimmage,40)))))||(yyGetBool(yyfgreater(yyInst(_inst,
-_other,104).gmlyards,10)))){{_inst.gmlmy_route_name=choose("route_slant","route_post","route_streak");};}else {if((yyGetBool(yyfless(_inst.y,200)))||(yyGetBool(yyfgreater(_inst.y,400)))){{if(yyfgreater(yyInst(_inst,_other,104).gmlscrimmage,40)){_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_curl","route_dig1","route_dig2","route_dig3");}else {_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_curl","route_dig1","route_dig2","route_dig3",
-"route_post","route_streak");};};}else {{if(yyfgreater(yyInst(_inst,_other,104).gmlscrimmage,40)){_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_out1","route_out2","route_out3","route_curl","route_comeback","route_dig1","route_dig2","route_dig3");}else {_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_out1","route_out2","route_out3","route_curl","route_comeback","route_dig1","route_dig2","route_dig3","route_post","route_corner","route_streak");
+_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(40,__yy_gml_errCheck(_inst.gmlfacing))));_inst.gmlmy_route=path_duplicate(22);};};};break;}case 1:{if(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,3)){{if(yyfequal(yyInst(_inst,_other,104).gmlpractice_success,0)){_inst.gmlmy_route=path_duplicate(9);}else {_inst.gmlmy_route=path_duplicate(11);};};}else {if((yyGetBool((yyGetBool(gml_Script_s_last_secs_of_half(_inst,_other,15)))&&(yyGetBool(yyfless(yyInst(_inst,_other,104).gmlscrimmage,40)))))||false){{_inst.gmlmy_route_name=choose("route_slant","route_post","route_streak");};}else {if((yyGetBool(yyfless(_inst.y,200)))||(yyGetBool(yyfgreater(_inst.y,400)))){{if(yyfgreater(yyInst(_inst,_other,104).gmlscrimmage,40)){_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_curl","route_dig1","route_dig2","route_dig3","route_out1","route_out2","route_out3","route_comeback","route_comeback");}else {_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_curl","route_dig1","route_dig2","route_dig3","route_out1","route_out2","route_out3","route_comeback","route_comeback","route_corner","route_post","route_streak");};};}else {{if(yyfgreater(yyInst(_inst,_other,104).gmlscrimmage,40)){_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_out1","route_out2","route_out3","route_curl","route_comeback","route_dig1","route_dig2","route_dig3");}else {_inst.gmlmy_route_name=choose("route_hitch","route_slant","route_slant2","route_out1","route_out2","route_out3","route_curl","route_comeback","route_dig1","route_dig2","route_dig3","route_post","route_corner","route_streak");
 };};};};};break;}case 2:{if(yyGetBool(_inst.gmlte_blocking)){{_inst.gmlmy_route=(-4);};}else {if((yyGetBool(gml_Script_s_last_secs_of_half(_inst,_other,15)))&&(yyGetBool(yyfless(yyInst(_inst,_other,104).gmlscrimmage,40)))){{_inst.gmlmy_route_name=choose("route_slant","route_post","route_streak");};}else {if(yyGetBool(irandom(1))){_inst.gmlmy_route_name=choose("route_fb_1","route_fb_2","route_fb_4","route_fb_flat");}else {_inst.gmlmy_route_name=choose("route_flat","route_slant","route_slant2",
 "route_out1","route_out2","route_out3","route_curl","route_comeback","route_dig1","route_dig2","route_dig3","route_post","route_corner","route_streak");};};};break;}case 3:{var gmlshotgun=true;var gmlqby=0;{var __yy__v1078=GetWithArray(107);for(var __yy__v1079 in __yy__v1078){if(!__yy__v1078.hasOwnProperty(__yy__v1079))continue;var __yy__v1080=__yy__v1078[__yy__v1079];{if((yyGetBool(yyfequal(__yy__v1080.gmlposition,1)))&&(yyGetBool(path_exists(__yy__v1080.gmlmy_route)))){{gmlqby=__yy__v1080.y;gmlshotgun=false;
 };};}}};if(yyfequal(yyInst(_inst,_other,97).gmlgamepractice,2)){_inst.gmlmy_route=path_duplicate(15);}else {if(yyGetBool(gmlshotgun)){_inst.gmlmy_route_name=choose("route_fb_1","route_fb_2","route_fb_3","route_fb_4","route_fb_flat","route_fb_flat2");}else {_inst.gmlmy_route_name=choose("route_fb_1","route_fb_2","route_fb_3","route_fb_4");};};break;}};if(yyfequal(_inst.gmlinum,12)){var gmlw3try=0;var gmlw3ok=false;while((!gmlw3ok)&&(gmlw3try<12)){gmlw3try=gmlw3try+1;if((yyGetBool(gml_Script_s_last_secs_of_half(_inst,_other,15)))&&(yyGetBool(yyfless(yyInst(_inst,_other,104).gmlscrimmage,40)))){_inst.gmlmy_route_name=choose("route_slant","route_post","route_streak");}else {if(yyfgreater(yyInst(_inst,_other,104).gmlscrimmage,40)){_inst.gmlmy_route_name=choose("route_slant","route_slant2","route_hitch","route_curl","route_dig1","route_dig2","route_dig3","route_flat","route_out1");}else {_inst.gmlmy_route_name=choose("route_slant","route_slant2","route_hitch","route_curl","route_dig1","route_dig2","route_dig3","route_flat","route_out1","route_post","route_corner","route_streak");};};gmlw3ok=true;{var __yy__vw3a=GetWithArray(107);for(var __yy__vw3b in __yy__vw3a){if(!__yy__vw3a.hasOwnProperty(__yy__vw3b))continue;var __yy__vw3c=__yy__vw3a[__yy__vw3b];if((yyGetBool(yyfnotequal(_inst.id,__yy__vw3c.id)))&&(yyGetBool(yyfequal(__yy__vw3c.gmlmy_route_name,_inst.gmlmy_route_name)))){gmlw3ok=false;};}};};};if((yyGetBool(yyfnotequal(_inst.gmlmy_route_name,"")))&&(yyGetBool(yyfequal(_inst.gmlposition,4)))){{var gmldupe=false;{var __yy__v1081=GetWithArray(107);
@@ -10279,7 +10699,7 @@ break;}case 11:{_inst.gmlmy_route=path_duplicate(10);break;}case 12:{_inst.gmlmy
 break;}case 21:{_inst.gmlmy_route=path_duplicate(23);break;}default :{break;}};if(yyfequal(_inst.gmlfacing,(-1))){{path_mirror(_inst.gmlmy_route);path_shift(_inst.gmlmy_route,__yy_gml_errCheck(-__yy_gml_errCheck(path_get_x(_inst.gmlmy_route,0))),0);};};_inst.gmlmy_route_startx=_inst.x;_inst.gmlmy_route_starty=_inst.y;}}function gml_GlobalScript_s_create_news_message(_inst,_other){(_inst.gmls_create_news_dyn_message=__yy_method(_inst,gml_Script_s_create_news_dyn_message));}function gml_Script_s_create_news_dyn_message(_inst,
 _other,argument0){{if(rbSimQuiet()){return;}var gmlbx=yyfminus(__yy_gml_errCheck(display_get_gui_width()),157);var gmlond=instance_create_layer(0,0,"PopUps",8);var gmlbtn_1=instance_create_layer(gmlbx,215,"PopUps",34);yyInst(_inst,_other,gmlond).gmlmsg_type=ds_map_find_value(argument0,"typ");yyInst(_inst,_other,gmlond).gmltext=string_hash_to_newline(ds_map_find_value(argument0,"txt"));var gml_pmap=ds_map_create();ds_map_set(gml_pmap,"teamid",real(ds_map_find_value(argument0,"pmap_teamid")));ds_map_set(gml_pmap,"position",real(ds_map_find_value(argument0,
 "pmap_position")));ds_map_set(gml_pmap,"skin",real(ds_map_find_value(argument0,"pmap_skin")));ds_map_set(gml_pmap,"face_x",real(ds_map_find_value(argument0,"pmap_face_x")));ds_map_set(gml_pmap,"face_y",real(ds_map_find_value(argument0,"pmap_face_y")));yyInst(_inst,_other,gmlond).gmlpmap=gml_pmap;yyInst(_inst,_other,gmlbtn_1).gmltext=gml_Script_s_str(_inst,_other,"ui_Continue");yyInst(_inst,_other,gmlbtn_1).gmlonClickAction=kgml_Script_s_news_clear;yyInst(_inst,_other,gmlbtn_1).depth=yyfminus(__yy_gml_errCheck(yyInst(_inst,
-_other,gmlond).depth),1);}}function gml_GlobalScript_s_set_position_defense(_inst,_other){(_inst.gmls_set_position_defense=__yy_method(_inst,gml_Script_s_set_position_defense));}function gml_Script_s_set_position_defense(_inst,_other){{if(yyfequal(_inst.gmlinum,12)){var rbSy=yyfplus(yyInst(_inst,_other,104).gmly_scrim,84);var rbA=GetWithArray(107);for(var rbK in rbA){if(!rbA.hasOwnProperty(rbK))continue;if(yyfequal(rbA[rbK].gmlinum,12)){rbSy=rbA[rbK].y;}}_inst.gmlposition=8;_inst.gmlrandyards=1;_inst.x=yyfminus(yyInst(_inst,_other,104).gmlx_scrim,yyftime(40,_inst.gmlfacing));_inst.y=rbSy;return;}_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(20,__yy_gml_errCheck(_inst.gmlfacing))));var ___sw898___=_inst.gmlinum;var ___swc899___=-1;if(yyCompareVal(___sw898___,1,g_GMLMathEpsilon,false)==0){___swc899___=0;}else if(yyCompareVal(___sw898___,
+_other,gmlond).depth),1);}}function gml_GlobalScript_s_set_position_defense(_inst,_other){(_inst.gmls_set_position_defense=__yy_method(_inst,gml_Script_s_set_position_defense));}function gml_Script_s_set_position_defense(_inst,_other){{if(yyfequal(_inst.gmlinum,12)||yyfequal(_inst.gmlinum,10)){var rbSy=yyfplus(yyInst(_inst,_other,104).gmly_scrim,84);var rbA=GetWithArray(107);for(var rbK in rbA){if(!rbA.hasOwnProperty(rbK))continue;if(yyfequal(rbA[rbK].gmlinum,12)){rbSy=rbA[rbK].y;}}_inst.gmlposition=8;_inst.gmlrandyards=1;_inst.x=yyfminus(yyInst(_inst,_other,104).gmlx_scrim,yyftime(40,_inst.gmlfacing));_inst.y=rbSy;return;}_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(20,__yy_gml_errCheck(_inst.gmlfacing))));var ___sw898___=_inst.gmlinum;var ___swc899___=-1;if(yyCompareVal(___sw898___,1,g_GMLMathEpsilon,false)==0){___swc899___=0;}else if(yyCompareVal(___sw898___,
 2,g_GMLMathEpsilon,false)==0){___swc899___=1;}else if(yyCompareVal(___sw898___,3,g_GMLMathEpsilon,false)==0){___swc899___=2;}else if(yyCompareVal(___sw898___,4,g_GMLMathEpsilon,false)==0){___swc899___=3;}else if(yyCompareVal(___sw898___,5,g_GMLMathEpsilon,false)==0){___swc899___=4;}else if(yyCompareVal(___sw898___,6,g_GMLMathEpsilon,false)==0){___swc899___=5;}else if(yyCompareVal(___sw898___,7,g_GMLMathEpsilon,false)==0){___swc899___=6;}else if(yyCompareVal(___sw898___,8,g_GMLMathEpsilon,false)==0){___swc899___=7;
 }else if(yyCompareVal(___sw898___,9,g_GMLMathEpsilon,false)==0){___swc899___=8;}else if(yyCompareVal(___sw898___,10,g_GMLMathEpsilon,false)==0){___swc899___=9;}else if(yyCompareVal(___sw898___,11,g_GMLMathEpsilon,false)==0){___swc899___=10;}switch(___swc899___){case 0:{_inst.gmlposition=6;_inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),18);break;}case 1:{_inst.gmlposition=6;_inst.y=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),18);break;}case 2:{_inst.gmlposition=6;
 _inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),36);break;}case 3:{_inst.gmlposition=6;_inst.y=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),36);break;}case 4:{_inst.gmlposition=7;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(random_range(40,60)),__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),__yy_gml_errCheck(random_range(40,
@@ -10293,7 +10713,7 @@ _other,104).gmldefensive_cover,0)){{_inst.gmlposition=7;_inst.x=yyfminus(__yy_gm
 };break;}case 9:{_inst.gmlposition=7;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(80,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyInst(_inst,_other,104).gmly_scrim;if(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,0)){{_inst.gmlposition=9;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(80,__yy_gml_errCheck(_inst.gmlfacing))));};};break;}case 10:{_inst.gmlposition=9;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,
 _other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(160,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),20);if(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,1)){{_inst.gmlposition=7;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(120,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(random_range((-1),
 1)),20)));};};if(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,3)){{_inst.gmlposition=7;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(140,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(random_range((-1),1)),20)));};};if(yyfequal(yyInst(_inst,_other,104).gmldefensive_cover,0)){{_inst.gmlposition=7;_inst.x=yyfminus(__yy_gml_errCheck(yyInst(_inst,
-_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(20,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),70);};};break;}};if((yyfgreaterequal(_inst.gmlposition,7))&&(global.gmlpress_f!==undefined)){var gmlsx3=yyInst(_inst,_other,104).gmlx_scrim;var gmldep3=yyftime(yyfminus(gmlsx3,_inst.x),_inst.gmlfacing);if(yyfgreater(gmldep3,70)){_inst.x=yyfminus(gmlsx3,yyftime(yyftime(gmldep3,global.gmlpress_f),_inst.gmlfacing));_inst.x=yyfplus(_inst.x,random_range(-12,12));}};if(yyfnotequal(_inst.gmlposition,6)){_inst.y=yyfplus(_inst.y,_inst.gmlrandyards);};if(yyfless(_inst.x,280)){{var gmlyds_back=yyfminus(280,__yy_gml_errCheck(_inst.x));_inst.x=yyfminus(300,__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(gmlyds_back),2)));};}else {if(yyfgreater(_inst.x,2320)){{var gmlyds_back=yyfminus(__yy_gml_errCheck(_inst.x),
+_other,104).gmlx_scrim),__yy_gml_errCheck(yyftime(20,__yy_gml_errCheck(_inst.gmlfacing))));_inst.y=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmly_scrim),70);};};break;}};{var rbIn=Number(_inst.gmlinum);if(rbIn>=5&&rbIn<=11){_inst.gmlposition=(rbIn===5||rbIn===6||rbIn===10)?7:((rbIn===7||rbIn===8)?8:9);}}if((yyfgreaterequal(_inst.gmlposition,7))&&(global.gmlpress_f!==undefined)){var gmlsx3=yyInst(_inst,_other,104).gmlx_scrim;var gmldep3=yyftime(yyfminus(gmlsx3,_inst.x),_inst.gmlfacing);if(yyfgreater(gmldep3,70)){_inst.x=yyfminus(gmlsx3,yyftime(yyftime(gmldep3,global.gmlpress_f),_inst.gmlfacing));_inst.x=yyfplus(_inst.x,random_range(-12,12));}};if(yyfnotequal(_inst.gmlposition,6)){_inst.y=yyfplus(_inst.y,_inst.gmlrandyards);};if(yyfless(_inst.x,280)){{var gmlyds_back=yyfminus(280,__yy_gml_errCheck(_inst.x));_inst.x=yyfminus(300,__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(gmlyds_back),2)));};}else {if(yyfgreater(_inst.x,2320)){{var gmlyds_back=yyfminus(__yy_gml_errCheck(_inst.x),
 2320);_inst.x=yyfplus(2300,__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(gmlyds_back),2)));};};};}}function gml_GlobalScript_s_college_postseason(_inst,_other){(_inst.gmls_rm_postseason_init=__yy_method(_inst,gml_Script_s_rm_postseason_init));(_inst.gmls_btn_postseason_skip=__yy_method(_inst,gml_Script_s_btn_postseason_skip));(_inst.gmls_btn_postseason_play=__yy_method(_inst,gml_Script_s_btn_postseason_play));}function gml_Script____struct___66_s_rm_postseason_init_gml_GlobalScript_s_college_postseason(_inst,
 _other){if(_inst.__type=="Object"){_inst.__type="gml_Script____struct___66_s_rm_postseason_init_gml_GlobalScript_s_college_postseason";}{if(_inst.__yyIsGMLObject)Object.setPrototypeOf(_inst,gml_Script____struct___66_s_rm_postseason_init_gml_GlobalScript_s_college_postseason.prototype);{var $$args=Array.prototype.slice.call(arguments);{_inst.gmltext=$$args[__yy_gml_array_check_index(2+(0),$$args)];_inst.gmlmode=$$args[__yy_gml_array_check_index(2+(1),$$args)];_inst.gmlonClickAction=$$args[__yy_gml_array_check_index(2+(2),
 $$args)];_inst.image_xscale=$$args[__yy_gml_array_check_index(2+(3),$$args)];_inst.visible=$$args[__yy_gml_array_check_index(2+(4),$$args)];}}}}function gml_Script____struct___67_s_rm_postseason_init_gml_GlobalScript_s_college_postseason(_inst,_other){if(_inst.__type=="Object"){_inst.__type="gml_Script____struct___67_s_rm_postseason_init_gml_GlobalScript_s_college_postseason";}{if(_inst.__yyIsGMLObject)Object.setPrototypeOf(_inst,gml_Script____struct___67_s_rm_postseason_init_gml_GlobalScript_s_college_postseason.prototype);
@@ -12630,7 +13050,7 @@ function rbDefHudDraw(_inst,_other,rbN){
     if(!D.playing(_inst)||!D.liveSnap||D.waitingForSelection||!D.selected){_inst.rbDJg=false;return;}
     if(window.RBC27&&window.RBC27.online&&window.RBC27.online())return;
     var jp=3,jr=9,jm=jr*jp,cx=55,cy=display_get_gui_height()-55;
-    var gw=display_get_gui_width(),bx=gw-62,by=display_get_gui_height()-82,br=34,sy=by-78;
+    var gw=display_get_gui_width(),bx=gw-62,by=display_get_gui_height()-82,br=44,sy=by-78;   // buttons 30% bigger; DIVE now sits in the upper slot, SWITCH in the lower
     window.rbDefHudGui=[{x:cx,y:cy,r:jm*1.5},{x:bx,y:by,r:br},{x:bx,y:sy,r:br}];
     draw_set_color(16777215);
     for(var y=-jr;y<=jr;y++)for(var x=-jr;x<=jr;x++){var d=x*x+y*y;if(d<=jr*jr&&d>(jr-1.6)*(jr-1.6)){draw_set_alpha(0.35);draw_rectangle(cx+x*jp,cy+y*jp,cx+x*jp+jp-1,cy+y*jp+jp-1,0);}}
@@ -12645,16 +13065,16 @@ function rbDefHudDraw(_inst,_other,rbN){
     for(var a=-3;a<=3;a++)for(var b=-3;b<=3;b++){if(a*a+b*b<=9)draw_rectangle(kx+b*jp,ky+a*jp,kx+b*jp+jp-1,ky+a*jp+jp-1,0);}
     // Button: JUMP while the ball is in the air, otherwise DIVE at the carrier.
     var DC=window.RBC27DefenseControls,L=DC&&DC.lib,ball=D.ball(),air=!!(L&&L.ballInAir(ball));
-    for(var n in rbN){if(rbN[n]){var wx=window.rbPt[n].gx-bx,wy=window.rbPt[n].gy-by;if(Math.sqrt(wx*wx+wy*wy)<br&&DC){if(air){DC.tryJump&&DC.tryJump();}else{DC.tryDive&&DC.tryDive();}}}}
+    for(var n in rbN){if(rbN[n]){var wx=window.rbPt[n].gx-bx,wy=window.rbPt[n].gy-sy;if(Math.sqrt(wx*wx+wy*wy)<br&&DC){if(air){DC.tryJump&&DC.tryJump();}else{DC.tryDive&&DC.tryDive();}}}}
     draw_set_color(air?16711680:255);draw_set_alpha(0.7);
-    for(var j=-7;j<=7;j++)for(var i=-7;i<=7;i++){if(i*i+j*j<=50)draw_rectangle(bx+i*jp,by+j*jp,bx+i*jp+jp-1,by+j*jp+jp-1,0);}
+    for(var j=-10;j<=10;j++)for(var i=-10;i<=10;i++){if(i*i+j*j<=85)draw_rectangle(bx+i*jp,sy+j*jp,bx+i*jp+jp-1,sy+j*jp+jp-1,0);}
     draw_set_color(16777215);draw_set_alpha(0.95);draw_set_font(global.gmlfnt_small_flex);draw_set_halign(1);draw_set_valign(1);
-    gml_Script_draw_hd_text_transformed(_inst,_other,bx,by,air?"JUMP":"DIVE",1.5,1.5,0);
-    for(var n2 in rbN){if(rbN[n2]){var sx2=window.rbPt[n2].gx-bx,sy2=window.rbPt[n2].gy-sy;if(Math.sqrt(sx2*sx2+sy2*sy2)<br)rbDefSwitch();}}
+    gml_Script_draw_hd_text_transformed(_inst,_other,bx,sy,air?"JUMP":"DIVE",1.95,1.95,0);
+    for(var n2 in rbN){if(rbN[n2]){var sx2=window.rbPt[n2].gx-bx,sy2=window.rbPt[n2].gy-by;if(Math.sqrt(sx2*sx2+sy2*sy2)<br)rbDefSwitch();}}
     draw_set_color(0);draw_set_alpha(0.85);
-    for(var j2=-7;j2<=7;j2++)for(var i2=-7;i2<=7;i2++){if(i2*i2+j2*j2<=50)draw_rectangle(bx+i2*jp,sy+j2*jp,bx+i2*jp+jp-1,sy+j2*jp+jp-1,0);}
+    for(var j2=-10;j2<=10;j2++)for(var i2=-10;i2<=10;i2++){if(i2*i2+j2*j2<=85)draw_rectangle(bx+i2*jp,by+j2*jp,bx+i2*jp+jp-1,by+j2*jp+jp-1,0);}
     draw_set_color(16777215);draw_set_alpha(0.95);
-    gml_Script_draw_hd_text_transformed(_inst,_other,bx,sy,"SWITCH",1,1,0);
+    gml_Script_draw_hd_text_transformed(_inst,_other,bx,by,"SWITCH",1.3,1.3,0);
     draw_set_alpha(1);draw_set_color(16777215);
   }catch(_e){}
 }
@@ -13349,7 +13769,7 @@ _other,97).gmlroster=gml_Script_s_sort_players(_inst,_other,yyInst(_inst,_other,
 gmlr=(g_yyPrePostObject__ instanceof Long?gmlr.add(1):++gmlr),g_yyPrePostObject__)){{_inst.gmlroster_profile=__yy_gml_array_check(_inst.gmlroster_profile,917944806);_inst.gmlroster_profile[__yy_gml_array_check_index_set(gmlr)]=instance_create_layer(0,0,"Instances",49);yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).gmlpmap=ds_list_find_value(gmlsrc,gmlr);yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,
 _inst.gmlroster_profile)]).gmlonHoldAction=(gmlir?kgml_Script_s_clear_last_selected_history:kgml_Script_btn_click_Profile_Cut);{var __yy__v2254=GetWithArray(_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]);for(var __yy__v2255 in __yy__v2254){if(!__yy__v2254.hasOwnProperty(__yy__v2255))continue;var __yy__v2256=__yy__v2254[__yy__v2255];gml_Script_s_set_up_uniform_profile(__yy__v2256,_inst,gmluniform);}};yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).x=yyfminus(__yy_gml_errCheck(gmlpx),
 __yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlpw),0.5)));yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).y=yyfminus(__yy_gml_errCheck(gmlpy),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(0,_inst.gmlroster_profile)]).sprite_height),0.5)));gmlpx=yyfplus(gmlpx,gmlpw);if(yyfequal(gmlr,yyfminus(__yy_gml_errCheck(gmlcards_per_row),1))){{var gmlsz=yyfminus(__yy_gml_errCheck(gmlsize),
-__yy_gml_errCheck(gmlcards_per_row));gmlpx=yyftime(__yy_gml_errCheck(g_pBuiltIn.room_width),0.5);gmlpx=yyfminus(gmlpx,yyftime(__yy_gml_errCheck(yyfminus(__yy_gml_errCheck(gmlsz),1)),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlpw),0.5))));gmlpx=yyfplus(gmlpx,gmlbuf);gmlpy=yyfplus(gmlpy,88);};};}};if(yyfgreater(gmlsize,12)){var gmlrows=(gmlsize>=15)?3:2;var gmlcpr=Math.ceil(gmlsize/gmlrows);var gmlgy=(gmlrows==3)?3:4;var gmlsc=6/gmlcpr;if(gmlrows==3){gmlsc=Math.min(0.7,(390-((gmlcpr-1)*3))/(gmlcpr*sprite_get_width(172)),(168-((gmlrows-1)*gmlgy))/(gmlrows*sprite_get_height(172)));}var gmlcw=sprite_get_width(172)*gmlsc;var gmlch=sprite_get_height(172)*gmlsc;var gmltop=((gmlrows==3)?134:120)-((gmlch*gmlrows)+((gmlrows-1)*gmlgy))/2;for(var gmlk=0;gmlk<gmlsize;gmlk++){var gmlcard=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlk,_inst.gmlroster_profile)]);var gmlrow=Math.min(gmlrows-1,Math.floor(gmlk/gmlcpr));var gmlcount=(gmlrow<gmlrows-1)?gmlcpr:(gmlsize-(gmlcpr*(gmlrows-1)));var gmlidx=gmlk-(gmlrow*gmlcpr);gmlcard.image_xscale=gmlsc;gmlcard.image_yscale=gmlsc;gmlcard.x=round((g_pBuiltIn.room_width*0.5)-(((gmlcount*gmlcw)+((gmlcount-1)*3))/2)+(gmlidx*(gmlcw+3)));gmlcard.y=round(gmltop+(gmlrow*(gmlch+gmlgy)));}}global.gmlph_list=[];global.gmlph_owner=-1;if(global.gmldd_view===true){for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;}var gmlddt=ds_list_create();for(var gmlq1=0;gmlq1<ds_list_size(yyInst(_inst,_other,97).gmlroster);gmlq1++){ds_list_add(gmlddt,ds_list_find_value(yyInst(_inst,_other,97).gmlroster,gmlq1));}var gmlddr=gml_Script_s_sort_players(_inst,_other,gmlddt,3);var gmldds=[[9,1,80,30],[7,1,155,38],[7,2,210,38],[7,3,265,38],[9,2,340,30],[8,1,45,125],[8,3,100,125],[15,1,155,145],[6,1,210,145],[6,2,265,145],[15,2,320,145],[8,2,375,125]];for(var gmlsi=0;gmlsi<gmldds.length;gmlsi++){var gmlsp=gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,gmldds[gmlsi][0],gmldds[gmlsi][1],gmlddr);if(!(gmlsp>=0)){global.gmlph_list.push([gmldds[gmlsi][0],gmldds[gmlsi][2],gmldds[gmlsi][3],gmldds[gmlsi][1]]);continue;}for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);if(Number(gmlhc.gmlpmap)===Number(gmlsp)){gmlhc.visible=true;gmlhc.gmlactive=true;gmlhc.image_xscale=0.8;gmlhc.image_yscale=0.8;global.gmlph_owner=gmlhc.id;gmlhc.x=gmldds[gmlsi][2];gmlhc.y=gmldds[gmlsi][3];break;}}}}if(global.rbst_view===true){for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;}
+__yy_gml_errCheck(gmlcards_per_row));gmlpx=yyftime(__yy_gml_errCheck(g_pBuiltIn.room_width),0.5);gmlpx=yyfminus(gmlpx,yyftime(__yy_gml_errCheck(yyfminus(__yy_gml_errCheck(gmlsz),1)),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlpw),0.5))));gmlpx=yyfplus(gmlpx,gmlbuf);gmlpy=yyfplus(gmlpy,88);};};}};if(yyfgreater(gmlsize,12)){var gmlrows=(gmlsize>=15)?3:2;var gmlcpr=Math.ceil(gmlsize/gmlrows);var gmlgy=(gmlrows==3)?3:4;var gmlsc=6/gmlcpr;if(gmlrows==3){gmlsc=Math.min(0.7,(390-((gmlcpr-1)*3))/(gmlcpr*sprite_get_width(172)),(168-((gmlrows-1)*gmlgy))/(gmlrows*sprite_get_height(172)));}var gmlcw=sprite_get_width(172)*gmlsc;var gmlch=sprite_get_height(172)*gmlsc;var gmltop=((gmlrows==3)?134:120)-((gmlch*gmlrows)+((gmlrows-1)*gmlgy))/2;for(var gmlk=0;gmlk<gmlsize;gmlk++){var gmlcard=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlk,_inst.gmlroster_profile)]);var gmlrow=Math.min(gmlrows-1,Math.floor(gmlk/gmlcpr));var gmlcount=(gmlrow<gmlrows-1)?gmlcpr:(gmlsize-(gmlcpr*(gmlrows-1)));var gmlidx=gmlk-(gmlrow*gmlcpr);gmlcard.image_xscale=gmlsc;gmlcard.image_yscale=gmlsc;gmlcard.x=round((g_pBuiltIn.room_width*0.5)-(((gmlcount*gmlcw)+((gmlcount-1)*3))/2)+(gmlidx*(gmlcw+3)));gmlcard.y=round(gmltop+(gmlrow*(gmlch+gmlgy)));}}global.gmlph_list=[];global.gmlph_owner=-1;if(global.gmldd_view===true){for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;}var gmlddt=ds_list_create();for(var gmlq1=0;gmlq1<ds_list_size(yyInst(_inst,_other,97).gmlroster);gmlq1++){ds_list_add(gmlddt,ds_list_find_value(yyInst(_inst,_other,97).gmlroster,gmlq1));}var gmlddr=gml_Script_s_sort_players(_inst,_other,gmlddt,3);var gmldds=[[9,1,80,30],[7,1,155,38],[7,2,210,38],[9,2,340,30],[8,1,45,125],[8,3,100,125],[15,1,155,145],[6,1,210,145],[6,2,265,145],[15,2,320,145],[8,2,375,125]];for(var gmlsi=0;gmlsi<gmldds.length;gmlsi++){var gmlsp=gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,gmldds[gmlsi][0],gmldds[gmlsi][1],gmlddr);if(!(gmlsp>=0)){global.gmlph_list.push([gmldds[gmlsi][0],gmldds[gmlsi][2],gmldds[gmlsi][3],gmldds[gmlsi][1]]);continue;}for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);if(Number(gmlhc.gmlpmap)===Number(gmlsp)){gmlhc.visible=true;gmlhc.gmlactive=true;gmlhc.image_xscale=0.8;gmlhc.image_yscale=0.8;global.gmlph_owner=gmlhc.id;gmlhc.x=gmldds[gmlsi][2];gmlhc.y=gmldds[gmlsi][3];break;}}}}if(global.rbst_view===true){for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;}
 var rbst_t=ds_list_create();for(var rbst_q=0;rbst_q<ds_list_size(yyInst(_inst,_other,97).gmlroster);rbst_q++){ds_list_add(rbst_t,ds_list_find_value(yyInst(_inst,_other,97).gmlroster,rbst_q));}var rbst_r=gml_Script_s_sort_players(_inst,_other,rbst_t,3);
 var rbst_slots=[[10,14,40],[11,71,40],[12,170,40],[13,227,40]];var rbst_any=false;
 for(var rbst_i=0;rbst_i<rbst_slots.length;rbst_i++){var rbst_sp=(rbst_slots[rbst_i][0]===12)?gml_Script_s_get_player_kick_returner(_inst,_other,rbst_r):(rbst_slots[rbst_i][0]===13)?rbGetPr(_inst,_other,rbst_r):gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,rbst_slots[rbst_i][0],1,rbst_r);var rbst_found=false;
@@ -13894,7 +14314,7 @@ function rbFalPut(str){ rbFalMem = String(str); }
 function rbFalEncode(str){ try { return str ? btoa(unescape(encodeURIComponent(str))) : ""; } catch (_e) { return ""; } }
 function rbFalDecode(b64){ try { return b64 ? decodeURIComponent(escape(atob(b64))) : ""; } catch (_e) { return ""; } }
 var RB_FAL_RMIN = 5, RB_FAL_RMAX = 8, RB_FAL_SMIN = 9, RB_FAL_SMAX = 10, RB_FAL_VER = 3;   // normal players roll 5-8 stars, the few standouts 9-11; bump RB_FAL_VER to re-roll everyone
-var RB_FAL_SPEC = [[1, 1, "QB"], [2, 1, "RB"], [3, 1, "TE"], [4, 3, "WR"], [5, 5, "OL"], [6, 4, "DL"], [7, 3, "LB"], [8, 2, "CB"], [9, 2, "S"], [10, 1, "K"]];
+var RB_FAL_SPEC = [[1, 1, "QB"], [2, 1, "RB"], [3, 1, "TE"], [4, 3, "WR"], [5, 5, "OL"], [6, 4, "DL"], [7, 2, "LB"], [8, 3, "CB"], [9, 2, "S"], [10, 1, "K"]];
 var RB_FAL_STK = ["skill", "speed", "strength", "stamina", "max_skill", "max_speed", "max_strength", "max_stamina", "attitude", "salary", "contract", "dev_trait"];   // dev_trait rides along in every saved CPU record so it survives saves, trades, cuts and signings
 function rbFalStats(pm){
     var st = {};
@@ -14057,7 +14477,7 @@ function rbFalLoad(_i,_o,ti){
     if (needV) { d.v = RB_FAL_VER; rtChanged = true; }
     if (rtChanged) { save(); }
     // too many at a position: the lowest-rated extras go on the bench (listed last)
-    var lim = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, grp = {};
+    var lim = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, grp = {};
     for (var b = 0; b < list.length; b++) { var bp = (list[b].code === 15) ? 6 : ((list[b].code === 16) ? 5 : list[b].code); list[b].bp = bp; (grp[bp] = grp[bp] || []).push(list[b]); }
     for (var gk in grp) {
         var gl = grp[gk].slice().sort(function (x, y) { return (y.inj ? -1 : y.rating) - (x.inj ? -1 : x.rating); }), startN = 0, otN = 0, dtN = 0;
@@ -14168,7 +14588,7 @@ function rbFalTradeGiven(_i,_o,m){
 // ---- CPU drafts: when the draft ends a "FINISHING CPU ROSTERS" page runs every CPU team's draft, then continues to the next screen ----
 var rbCd = null;
 function rbCpuDraftTeam(_i,_o,d,yr){
-    var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, MAXR = RB_CPU_MAXR, TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
+    var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, MAXR = RB_CPU_MAXR, TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
     var used = {}; for (var u = 0; u < d.players.length; u++) { used[d.players[u].num] = true; }
     // a new player (draftee / free agent) joins; over the roster limit the weakest player beyond a position's starting spots is cut (lowest rated overall if there are none)
     var addPlayer = function (pm, code, pos, rt, isRookie) {
@@ -14654,7 +15074,7 @@ function rbCpuInjuryWeek(_i,_o){
     var root = null; try { root = JSON.parse(rbFalGet() || "null"); } catch (_e) { root = null; }
     if (!root) { return; }
     var canRoll = yr > 1 && wk > 1 && wk < (Number(gml_Script_s_get_week_superbowl(_i,_o)) - 1);
-    var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, changed = [];
+    var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, changed = [];
     for (var ti = 0; ti < RB_TEAMS.length; ti++) {
         if (rbFalIsMine(_i,_o,ti)) { continue; }
         var d = (ti === 0) ? root : (root.teams ? root.teams[ti] : null);
@@ -14693,7 +15113,7 @@ function rbCpuMoraleFlush(_i,_o){
     if (!q.length) { return; }
     var root = null; try { root = JSON.parse(rbFalGet() || "null"); } catch (_e) { root = null; }
     if (!root) { return; }
-    var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, any = false;
+    var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, any = false;
     var apply = function (name, res, margin) {
         var ti = rbFalTiOfName(name);
         if (ti < 0 || rbFalIsMine(_i, _o, ti)) { return; }
@@ -14723,7 +15143,7 @@ function rbCpuSwapBefore(_i,_o){
     if (oldTi < 0 || newTi < 0 || oldTi === newTi) { return; }
     var was = rbFalBatch; rbFalBatch = true;
     try {
-        var yr = rbFalYear(_i,_o), LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 }, TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
+        var yr = rbFalYear(_i,_o), LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 }, TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
         // 1. the CPU roster of the team I am about to coach (depth-chart order: starters first), as plain objects
         var inc = [], list = rbFalLoad(_i,_o,newTi);
         for (var a = 0; a < list.length; a++) { var o = rbSwapSnap(list[a].m); o.rating = list[a].rating; o.gst = {}; rbGsCarry(list[a].gs, o.gst); inc.push(o); }
@@ -15517,7 +15937,7 @@ function rbCpuStatsWeek(_i, _o) {
         var yr = rbFalYear(_i, _o);
         if (root.sw && root.sw.y === yr && root.sw.w >= wk) { return; }   // this week is already counted
         root.sw = { y: yr, w: wk };
-        var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 };
+        var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 };
         for (var ti = 0; ti < RB_TEAMS.length; ti++) {
             if (rbFalIsMine(_i, _o, ti)) { continue; }
             var d = (ti === 0) ? root : (root.teams ? root.teams[ti] : null);
@@ -19147,7 +19567,7 @@ var RB_DL_USER_FORFEIT = true;                // true: your pick is skipped for 
 var RB_DL_SPEEDS = [1, 10, 60];               // SPEED button: real time, 10x, 60x
 var RB_DL_SC = 0.75;                          // the board cards are drawn at this scale so the panel fits on the left
 var rbDl = null;
-var RB_DL_LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 3, 8: 2, 9: 2, 10: 1, 11: 1 };
+var RB_DL_LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 };
 var RB_DL_TAGS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 5: "OL", 6: "DL", 7: "LB", 8: "CB", 9: "S", 10: "K", 11: "P" };
 
 function rbDlOn() { try { return !!(rbDl && rbDl.on && g_pBuiltIn.get_current_room() === 5); } catch (_e) { return false; } }
@@ -25796,14 +26216,16 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     var upper = 0, lower = 0, tightEnd = null;
     players.forEach(function (p) {
       var pos = Number(p.gmlposition);
-      if (Number(p.y) < mid) upper++;
-      else lower++;
+      var dyMid = Number(p.y) - mid;
+      if (dyMid < -14) upper++;
+      else if (dyMid > 14) lower++;   // someone lined up on the ball (the RB) is on neither side; he used to always count as 'lower' and tip the strong side to the bottom
       // GameMaker's native offense positions are 3=TE and 4=WR.
       if (pos === 3) tightEnd = p;
     });
     if (upper === lower && tightEnd)
       return Number(tightEnd.y) < mid ? -1 : 1;
-    return upper >= lower ? -1 : 1;
+    if (upper === lower) return rbTieSide;
+    return upper > lower ? -1 : 1;
   }
   function targetForSlot(slot, players, mid) {
     if (!players.length) return null;
@@ -25959,7 +26381,7 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
       startYs:players.map(function (p) { return Number(p.y); }) };
     var wide = players.filter(function (p) { return Number(p.gmlposition) === 4; })
       .sort(function (a, b) { return a.y-b.y; });
-    cont.rbDefenseDeepLanes = wide.length >= 3 ? [wide[0].y, wide[1].y, wide[wide.length-1].y] : null;
+    cont.rbDefenseDeepLanes = wide.length >= 3 ? [wide[0].y, (Number(wide[Math.floor((wide.length-1)/2)].y)+Number(wide[Math.ceil((wide.length-1)/2)].y))/2, wide[wide.length-1].y] : null;
     return bySlot;
   }
   function depthForCoverage(coverage) {
@@ -26030,8 +26452,8 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
       if (look.lb === 'dropped') lbDepth += 2.5;
       lbDepth = shellDepth(lbDepth, underCenter ? 4 : 2);
       x = scrim + lbDepth * 20 * dir;
-      var lbWidth = look.lb === 'stacked' ? 36 :
-        look.lb === 'mugged' ? 28 : look.lb === 'dropped' ? 72 : 54;
+      var lbWidth = look.lb === 'stacked' ? 46 :
+        look.lb === 'mugged' ? 36 : look.lb === 'dropped' ? 90 : 70;
       y = slot === 5 ? mid - lbWidth : slot === 6 ? mid + lbWidth : mid;
       // Place LBs in the actual assignment's release lane, including TE,
       // backs, stacked WRs and wide splits. Don't line them on the wrong hash.
@@ -26055,16 +26477,16 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
         if (look.db === 'inside') y += y < FIELD_CENTER_Y ? 12 : -12;
       } else {
         x = scrim + dbDepth * 20 * dir;
-        y = slot === 7 ? mid - 120 : slot === 8 ? mid + 120 : mid;
+        y = slot === 7 ? mid - 138 : slot === 8 ? mid + 138 : mid;
       }
       if (coverage === 2 && slot === 9) {
         x = scrim + shellDepth(11) * 20 * dir;
-        y = FIELD_CENTER_Y - 100;
+        y = FIELD_CENTER_Y - 112;
       }
       if (slot === 9 && !receiver && coverage !== 2 && coverage !== 4) {
         // Rotate into the upper seam, not the MLB's central click target.
         x = scrim + shellDepth(coverage === 0 ? 2 : 7) * 20 * dir;
-        y = FIELD_CENTER_Y - 112;
+        y = FIELD_CENTER_Y + (strong >= 0 ? 128 : -128);   // rotate to the strong side, not always the top
       }
     } else if (slot === 11) {
       position = 9;
@@ -26072,12 +26494,12 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
         coverage === 1 ? 13.5 :
         coverage === 2 ? 11 :
         coverage === 3 ? 13 : 16.5;
-      x = scrim + shellDepth(safetyDepth) * 20 * dir;
+      x = scrim + shellDepth(safetyDepth + (coverage === 0 ? 0 : 1)) * 20 * dir;   // a touch deeper = more room over the top
       if (coverage === 0 && underCenter) x = scrim + 80 * dir;
       // Cover 0's shallow safety previously overlapped the central MLB.
       // Offset his lane so both remain individually selectable.
-      y = coverage === 2 ? FIELD_CENTER_Y + 84 :
-        coverage === 0 ? FIELD_CENTER_Y + 100 : FIELD_CENTER_Y;
+      y = coverage === 2 ? FIELD_CENTER_Y + 112 :
+        coverage === 0 ? FIELD_CENTER_Y + (strong >= 0 ? -112 : 112) : FIELD_CENTER_Y;   // opposite the rotating safety (slot 9), was always the bottom
       if (coverage === 3 && cont.rbDefenseDeepLanes) y = cont.rbDefenseDeepLanes[1];
       if (coverage === 0 && receiver) y = number(receiver.y,mid);
     }
@@ -26085,13 +26507,13 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     // Preserve distinct click targets even when matching a tight formation:
     // linebackers occupy their own lane, and safety rotations are behind them.
     if (slot === 5 || slot === 6 || slot === 10) {
-      var minY = slot === 5 ? mid - 72 : slot === 6 ? mid + 72 : mid;
-      if (slot !== 10 && !receiver && Math.abs(y-mid) < 52) y = minY;
+      var minY = slot === 5 ? mid - 84 : slot === 6 ? mid + 84 : mid;
+      if (slot !== 10 && !receiver && Math.abs(y-mid) < 62) y = minY;
     }
     if (slot === 9 && !receiver) {
       var mlbX = scrim + shellDepth(coverage === 0 ? 5 :
         coverage === 1 ? 4 : coverage === 2 ? 5 : coverage === 3 ? 5.5 : 7) * 20 * dir;
-      if (Math.abs(x-mlbX)<65 && Math.abs(y-mid)<82) y = FIELD_CENTER_Y-112;
+      if (Math.abs(x-mlbX)<65 && Math.abs(y-mid)<82) y = FIELD_CENTER_Y + (cont.rbDefenseStrongSide >= 0 ? 128 : -128);
     }
     if (slot === 5) y -= 9; else if (slot === 6) y += 9;
     else if (slot === 7) y -= 8; else if (slot === 8) y += 8;
@@ -26107,7 +26529,7 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
   // not change the result, and keep the four DL in their original front.
   function spacedAlignment(cont,dir,owners,receivers,qb) {
     var slots=[5,6,7,8,9,10,11], ideal=Object.create(null), result=Object.create(null), placed=[];
-    var scrim=scrimmageX(cont), minDepth=12, separation=24;
+    var scrim=scrimmageX(cont), minDepth=12, separation=38;
     slots.forEach(function(slot){ideal[slot]=idealAlignment(slot,cont,dir,owners,receivers,qb);});
     slots.sort(function(a,b){
       function priority(s){return isDeepSafety({gmlinum:s},cont)?0:blitzing(cont,s)?1:owners[s]?2:3;}
@@ -26116,7 +26538,7 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     slots.forEach(function(slot){
       var base=ideal[slot], receiver=owners[slot], deep=isDeepSafety({gmlinum:slot},cont), blitz=blitzing(cont,slot);
       var best=null,bestCost=Infinity,bestFallback=null,bestGap=-Infinity;
-      var yOffsets=[0,-6,6,-12,12,-18,18,-24,24,-30,30,-36,36];
+      var yOffsets=[0,-6,6,-12,12,-18,18,-24,24,-30,30,-36,36,-44,44];
       var xOffsets=deep?[0,12,24,36,48]:blitz?[0,8,-8,16,-16]:[0,12,24,36,48,60,72,84,-12,-24,-36,-48,-60];
       for(var i=0;i<xOffsets.length;i++)for(var j=0;j<yOffsets.length;j++){
         var x=clampX(base.x+dir*xOffsets[i]), y=fieldY(base.y+yOffsets[j]);
@@ -26135,7 +26557,10 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     return result;
   }
 
+  var rbTieSide = 1;
   function commitPlan(cont) {
+    cont.rbDefenseDoubleTeam = Math.random() < RB_CPU_DOUBLE_WR;   // most plays the safeties leave a corner-covered WR alone
+    rbTieSide = Math.random() < 0.5 ? -1 : 1;   // evenly split formations: shade a random side each play, not always the top
     var situation = classify(cont);
     var coverage = chooseCoverage(cont, Math.random());
     // Cover 2 cannot send a fifth rusher and keep two deep safeties plus
@@ -26567,8 +26992,8 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     } else if (coverage === 4) {
       if (slot === 7) { depth=15; y=FIELD_CENTER_Y-126; width=105; }
       else if (slot === 8) { depth=15; y=FIELD_CENTER_Y+126; width=105; }
-      else if (slot === 9) { depth=15; y=FIELD_CENTER_Y-42; width=105; }
-      else if (slot === 11) { depth=17; y=FIELD_CENTER_Y+42; width=105; }
+      else if (slot === 9) { depth=16; y=FIELD_CENTER_Y-42; width=105; }
+      else if (slot === 11) { depth=16; y=FIELD_CENTER_Y+42; width=105; }
       else if (slot === 5) { depth=7; y=FIELD_CENTER_Y-90; width=185; }
       else if (slot === 6) { depth=7; y=FIELD_CENTER_Y+90; width=185; }
       else if (slot === 10) { depth=7; y=FIELD_CENTER_Y; width=205; }
@@ -26592,11 +27017,14 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     var dir=driveDir(cont,p),scrim=scrimmageX(cont);
     var roof=(spec.x-scrim)*dir, shell=Number(cont.rbDefenseCoverage);
     var target=null,best=-Infinity,shade=shadeFor(cont,p);
+    assignments(cont);
     for(var i=0;i<players.length;i++){
       var r=players[i];
       if(!r||r.gmldead||r.gmlte_blocking)continue;
       var role=Number(r.gmlposition);
       if(role!==3&&role!==4)continue; // RB underneath is handled by linebackers.
+      // Only once in a while does a safety double a receiver who already has a primary defender.
+      if(!cont.rbDefenseDoubleTeam&&cont.rbDefenseAssignedTargets&&cont.rbDefenseAssignedTargets.has(r))continue;
       var lateral=Math.abs(number(r.y,spec.y)-spec.y);
       var favored=shade&&shade.receiver===r;
       if(lateral>spec.width/2+38+(favored?60*shade.weight:0))continue;
